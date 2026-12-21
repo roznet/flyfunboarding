@@ -82,7 +82,8 @@ Rules:
 ```bash
 cd ~/flyfunboarding/server
 git pull
-docker compose up -d --build
+docker compose build --pull   # --pull: newest python:3.13-slim, i.e. its Debian security fixes
+docker compose up -d
 docker compose logs -f  # Check startup
 ```
 

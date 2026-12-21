@@ -32,7 +32,7 @@ Configuration lives in two files in `server/`: `.env` holds plain settings (see 
 
 ```bash
 cd server
-docker compose up -d --build
+docker compose build --pull && docker compose up -d
 ```
 
 No `--env-file` flags are needed: compose reads `.env` itself and passes `.env.secrets` to the container through `env_file`. See [designs/deployment.md](designs/deployment.md).
