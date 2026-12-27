@@ -29,6 +29,9 @@ services:
       # Security
       USE_PUBLIC_KEY_SIGNATURE: ${USE_PUBLIC_KEY_SIGNATURE:-true}
 
+      APPLE_APP_IDS: ${APPLE_APP_IDS:-net.ro-z.flyfunboarding}
+      LEGACY_AUTH_UNTIL: ${LEGACY_AUTH_UNTIL:-}   # YYYY-MM-DD, empty = no end date
+
       # PKPass - paths inside container (signing key: /app/certs/certificate.key)
       CERTIFICATE_PATH: /app/certs/certificate.pem
       WWDR_PATH: /app/certs/AppleWWDRCA.pem

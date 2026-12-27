@@ -68,7 +68,7 @@ Two files in `server/`, both gitignored and dockerignored:
 
 | File | Contents | How it reaches the container |
 |------|----------|------------------------------|
-| `.env` | Plain config (`DB_USER`, `DB_NAME`, `DEBUG`, `LOG_LEVEL`, `CORS_ORIGINS`, `USE_PUBLIC_KEY_SIGNATURE`) plus host paths for running outside Docker | Compose reads it automatically for the `${...}` values in `environment:`. Never passed whole: its host paths (`CERTIFICATE_PATH`, `KEYS_PATH`, ...) must not override the container paths |
+| `.env` | Plain config (`DB_USER`, `DB_NAME`, `DEBUG`, `LOG_LEVEL`, `CORS_ORIGINS`, `USE_PUBLIC_KEY_SIGNATURE`, `APPLE_APP_IDS`, `LEGACY_AUTH_UNTIL`) plus host paths for running outside Docker | Compose reads it automatically for the `${...}` values in `environment:`. Never passed whole: its host paths (`CERTIFICATE_PATH`, `KEYS_PATH`, ...) must not override the container paths |
 | `.env.secrets` | `DB_PASSWORD`, `SECRET`, `CERTIFICATE_PASSWORD`. Sops-encrypted in the config repo, installed mode 600 by syncfiles | `env_file:` (verbatim, no `${...}` interpolation in the compose file) |
 
 Rules:
@@ -88,6 +88,14 @@ docker compose logs -f  # Check startup
 ```
 
 No `--env-file` flags and no `-f`. A config-only change (`.env` or `.env.secrets`) needs `docker compose up -d` without `--build`. `restart` does not re-read env files.
+
+### Ending legacy sign-in
+
+App versions before verified Sign in with Apple are accepted until `LEGACY_AUTH_UNTIL` (`YYYY-MM-DD`, in `server/.env`; empty = no end date). Set it about 60 days after the new app is released, then `docker compose up -d`. How far the move has gone:
+
+```sql
+SELECT COUNT(DISTINCT airline_id) FROM AirlineTokens;
+```
 
 ### Secret files read at runtime
 
@@ -213,8 +221,8 @@ These are real issues encountered during the PHP-to-Python migration. Each one c
 
 **Symptom**: iOS app gets 401 on `POST /api/v1/airline/create`.
 **Cause**: Python endpoint had `SystemAuth` dependency, but iOS sends no Authorization header for registration.
-**Fix**: Remove `SystemAuth` from `create_airline`. The `apple_identifier` from Apple Sign In is the credential — the SECRET should never be in the app bundle.
-**Lesson**: Check the PHP source to see which endpoints required auth. Registration is unauthenticated by design.
+**Fix**: Remove `SystemAuth` from `create_airline`. The credential is in the body (since verified sign-in: Apple's identity token) — the SECRET should never be in the app bundle.
+**Lesson**: Check the PHP source to see which endpoints required auth. Registration takes no Bearer token by design.
 
 ### 3. ISO 8601 Dates Need Timezone
 

@@ -196,6 +196,14 @@ class SignatureService:
         # Return new instance (will load the keys we just saved)
         return cls(base_name)
 
+    @staticmethod
+    def delete_keys(base_name: str) -> None:
+        """Delete the key pair of base_name, if any."""
+        if not is_safe_key_name(base_name):
+            return
+        for ext in ("pem", "pub"):
+            (Path(settings.KEYS_PATH) / f"{base_name}.{ext}").unlink(missing_ok=True)
+
     def export_public_keys(self) -> dict[str, str]:
         """
         Export public key information.

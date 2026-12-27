@@ -13,8 +13,10 @@ tests can run from anywhere. Values in them are taken literally: `${VAR}` is NOT
 """
 from collections.abc import Mapping
 from pathlib import Path
+from datetime import date, datetime, timezone
 from typing import Optional
 
+from pydantic import field_validator
 from pydantic_settings import (
     BaseSettings,
     DotEnvSettingsSource,
@@ -99,6 +101,28 @@ class Settings(BaseSettings):
     # Security
     SECRET: str = ""
     USE_PUBLIC_KEY_SIGNATURE: bool = True
+
+    # Sign in with Apple: bundle ids whose identity tokens are accepted (comma-separated)
+    APPLE_APP_IDS: str = "net.ro-z.flyfunboarding"
+    # Last day (UTC) that app versions without verified sign-in work: until then an Apple
+    # id is accepted unverified, for airlines that haven't upgraded. None = no end date.
+    LEGACY_AUTH_UNTIL: Optional[date] = None
+
+    @field_validator("LEGACY_AUTH_UNTIL", mode="before")
+    @classmethod
+    def _empty_date_is_none(cls, value):
+        return None if value == "" else value  # compose passes an unset variable as ""
+
+    @property
+    def apple_app_ids_list(self) -> list[str]:
+        return [app_id.strip() for app_id in self.APPLE_APP_IDS.split(",") if app_id.strip()]
+
+    @property
+    def legacy_auth_allowed(self) -> bool:
+        return (
+            self.LEGACY_AUTH_UNTIL is None
+            or datetime.now(timezone.utc).date() <= self.LEGACY_AUTH_UNTIL
+        )
 
     # API Configuration
     API_VERSION: str = "v1"

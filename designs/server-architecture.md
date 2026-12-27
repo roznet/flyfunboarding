@@ -43,6 +43,8 @@ core/*.py → Exceptions, localization
 | `IMAGES_PATH` | images/ | PKPass icon/logo images |
 | `SECRET` | "" | Shared secret for ticket hashing |
 | `USE_PUBLIC_KEY_SIGNATURE` | True | Enable RSA ticket signatures |
+| `APPLE_APP_IDS` | net.ro-z.flyfunboarding | Bundle ids accepted in Apple identity tokens |
+| `LEGACY_AUTH_UNTIL` | none | Last day for unverified (Apple id only) sign-in |
 | `API_VERSION` | v1 | Builds `api_prefix` → `/api/v1` |
 
 ## Database
@@ -52,6 +54,7 @@ core/*.py → Exceptions, localization
 All entity tables follow the same pattern: numeric `_id` (PK), string `_identifier` (UUID, unique), `airline_id` (FK), `json_data` (JSON column), `modified` (timestamp).
 
 - **Airlines** — root entity. `airline_identifier` = SHA1 of `apple_identifier`.
+- **AirlineTokens** — SHA-256 of access tokens, one row per sign-in, `revoked` timestamp. FK to Airlines. The only table not from the PHP schema; created at startup if missing.
 - **Settings** — one-to-one with Airlines. Colors, custom label config.
 - **Aircrafts** — registration, type. FK to Airlines.
 - **Passengers** — names, apple_identifier. FK to Airlines.
@@ -94,13 +97,13 @@ All models extend `BaseJsonModel` which provides PHP-compatible serialization:
 Authentication is per-route via FastAPI dependency injection (not middleware).
 
 ### CurrentAirline
-Extracts `airline_identifier` from URL path + Bearer token from header. Validates token matches the airline's `apple_identifier` in the database. Returns `AirlineContext(airline_id, airline_identifier, airline_data)`.
+Extracts `airline_identifier` from URL path + Bearer token from header. The token is one issued by a verified Sign in with Apple (`ffb_...`, stored hashed in `AirlineTokens`), or, for app versions before that, the airline's `apple_identifier`: only until `LEGACY_AUTH_UNTIL` and only while the airline has no `AirlineTokens` row. Returns `AirlineContext(airline_id, airline_identifier, airline_data, token_id)`. Details in `server/AUTH_EXPLANATION.md`.
 
 ### SystemAuth
 Validates Bearer token matches `settings.SECRET`. Used for admin/system endpoints.
 
 ### No Auth
-`airline/create` and public `boardingpass/` endpoints require no authentication. The `apple_identifier` from Apple Sign In is the credential for registration.
+`airline/create` and public `boardingpass/` endpoints need no Bearer token. `airline/create` verifies the Apple identity token in its body (`services/apple_identity.py`) and returns a new access token (`services/token_service.py`).
 
 ## Routers (`app/routers/`)
 
@@ -128,7 +131,9 @@ All API routes use `settings.api_prefix` (default `/api/v1`):
 
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
-| POST | `airline/create` | None | Register airline (Apple Sign In) |
+| POST | `airline/create` | Apple identity token | Sign in: create the airline, get an access token |
+| POST | `airline/{id}` | Airline | Rename airline |
+| DELETE | `airline/{id}/token` | Airline | Sign out (revoke this token) |
 | POST | `aircraft/create` | Airline | Create/update aircraft |
 | POST | `passenger/create` | Airline | Create/update passenger |
 | POST | `flight/plan/{aircraft_id}` | Airline | Plan a flight |

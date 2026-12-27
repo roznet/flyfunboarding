@@ -3,6 +3,7 @@ Custom exception classes and handlers for consistent error responses.
 """
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 import logging
 
@@ -72,7 +73,10 @@ def register_exception_handlers(app: FastAPI) -> None:
             content={
                 "detail": "; ".join(errors),
                 "status_code": 422,
-                "errors": exc.errors(),  # Include full error details for debugging
+                "errors": jsonable_encoder(
+                    # no "input": it echoes the request, credentials included
+                    [{k: v for k, v in e.items() if k not in ("input", "ctx")} for e in exc.errors()]
+                ),
             },
         )
 

@@ -8,6 +8,8 @@ from typing import AsyncGenerator
 
 from httpx import AsyncClient, ASGITransport
 
+from app.database.connection import engine
+from app.database.tables import airline_tokens
 from app.main import app, API
 
 
@@ -19,6 +21,10 @@ async def client() -> AsyncGenerator[AsyncClient, None]:
     Session-scoped to share the same client (and event loop) across all tests.
     This prevents the "attached to a different loop" errors.
     """
+    # ASGITransport doesn't run the lifespan, which creates this table
+    async with engine.begin() as conn:
+        await conn.run_sync(airline_tokens.create, checkfirst=True)
+
     async with AsyncClient(
         transport=ASGITransport(app=app),
         base_url="http://test"
