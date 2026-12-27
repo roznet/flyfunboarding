@@ -123,7 +123,13 @@ async def get_airline_keys(
         return []
     
     # Retrieve or create signature service for this airline
-    signer = SignatureService.retrieve_or_create(apple_identifier)
+    try:
+        signer = SignatureService.retrieve_or_create(apple_identifier)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid Airline",
+        )
     
     # Export public keys (returns dict with 'baseName' and 'publicKey')
     public_keys = signer.export_public_keys()

@@ -9,6 +9,8 @@ Mirrors PHP Signature.php behavior:
 """
 import hashlib
 import base64
+import os
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -17,6 +19,27 @@ from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.backends import default_backend
 
 from app.config import settings
+
+# Key files are named after the airline's apple_identifier, which the caller chooses:
+# no path separators and no leading dot, so a name can't leave KEYS_PATH.
+KEY_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
+KEY_NAME_MAX_LENGTH = 128
+
+
+def is_safe_key_name(base_name: str) -> bool:
+    """True if base_name can be used as a file name inside KEYS_PATH."""
+    return (
+        len(base_name) <= KEY_NAME_MAX_LENGTH
+        and re.fullmatch(KEY_NAME_PATTERN, base_name) is not None
+    )
+
+
+def _write_private(path: Path, data: bytes) -> None:
+    """Write a file only its owner can read, whatever the umask or an existing file's mode."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        os.fchmod(f.fileno(), 0o600)
+        f.write(data)
 
 
 class SignatureService:
@@ -48,6 +71,10 @@ class SignatureService:
         # Load keys if they exist
         self.private_key: Optional[rsa.RSAPrivateKey] = None
         self.public_key: Optional[rsa.RSAPublicKey] = None
+        
+        # Airlines stored before identifiers were validated: treat as having no keys
+        if not is_safe_key_name(base_name):
+            return
         
         if self.private_key_path.exists():
             self._load_private_key()
@@ -98,7 +125,13 @@ class SignatureService:
             
         Returns:
             SignatureService instance
+            
+        Raises:
+            ValueError: if base_name is not a safe file name
         """
+        if not is_safe_key_name(base_name):
+            raise ValueError("Invalid key name")
+        
         keys_path = Path(settings.KEYS_PATH)
         private_key_path = keys_path / f"{base_name}.pem"
         public_key_path = keys_path / f"{base_name}.pub"
@@ -119,6 +152,9 @@ class SignatureService:
         Returns:
             SignatureService instance
         """
+        if base_name is not None and not is_safe_key_name(base_name):
+            raise ValueError("Invalid key name")
+        
         # Generate RSA key pair (2048 bits, matching PHP)
         private_key = rsa.generate_private_key(
             public_exponent=65537,
@@ -152,8 +188,7 @@ class SignatureService:
         private_key_path = keys_path / f"{base_name}.pem"
         public_key_path = keys_path / f"{base_name}.pub"
         
-        with open(private_key_path, "wb") as f:
-            f.write(private_key_pem)
+        _write_private(private_key_path, private_key_pem)
         
         with open(public_key_path, "wb") as f:
             f.write(public_key_pem)

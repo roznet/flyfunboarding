@@ -143,7 +143,7 @@ All API routes use `settings.api_prefix` (default `/api/v1`):
 Builds Apple Wallet PKPass files. Assembles pass.json with header/primary/secondary/auxiliary/back fields, QR barcode with cryptographic signature, location triggers at origin/destination airports. Uses `passes-rs-py` to generate the `.pkpass` zip.
 
 ### SignatureService
-RSA key management per airline. Creates/loads key pairs from `KEYS_PATH/{base_name}.pem/.pub`. Produces signature digests combining SHA256 hash (using SECRET) and optional RSA signature for ticket verification.
+RSA key management per airline. Creates/loads key pairs from `KEYS_PATH/{base_name}.pem/.pub` (private key mode 600). `base_name` is the caller-supplied `apple_identifier`, so `airline/create` and the service both refuse anything that isn't a plain file name (`KEY_NAME_PATTERN`). Produces signature digests combining SHA256 hash (using SECRET) and optional RSA signature for ticket verification.
 
 ### AirportService
 Singleton wrapping `euro_aip.sources.DatabaseSource` for airport lookups by ICAO code. Returns name, location, timezone, country, links.
