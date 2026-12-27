@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.database.connection import engine
+from app.database.tables import airline_tokens
 from app.core.exceptions import register_exception_handlers
 from sqlalchemy import text
 
@@ -30,6 +31,8 @@ async def lifespan(app: FastAPI):
     # Startup: verify database connection
     async with engine.begin() as conn:
         await conn.execute(text("SELECT 1"))
+        # The one table added since the PHP schema
+        await conn.run_sync(airline_tokens.create, checkfirst=True)
     yield
     # Shutdown: dispose engine
     await engine.dispose()

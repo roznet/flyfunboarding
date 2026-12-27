@@ -1,114 +1,41 @@
-# Authentication System Explanation
+# Authentication
 
-## Two Types of Authentication
+## Airline authentication
 
-### 1. System Authentication (SECRET)
-**When to use:** System-level operations
-**Token:** `SECRET` from `server/.env.secrets`
-**Example:** `<SECRET>`
+Every `/api/v1/airline/{airline_identifier}/...` route needs `Authorization: Bearer <token>`
+(`CurrentAirline` in `app/dependencies.py`).
 
-**Endpoints that use System Auth:**
-- `POST /v1/airline/create` - Create a new airline
-- `POST /v1/db/setup` - Database setup (if implemented)
+1. The app gets an **identity token** from Sign in with Apple, with the SHA-256 (hex) of a
+   random nonce set on the request.
+2. `POST /api/v1/airline/create` with `identity_token`, the raw `nonce` and optionally
+   `airline_name`. The server checks Apple's signature, issuer, audience (`APPLE_APP_IDS`),
+   expiry and nonce (`app/services/apple_identity.py`), and takes the Apple id from the token.
+3. The response has a `token` (`ffb_...`): the Bearer token from then on. It is shown once;
+   the database only has its SHA-256 (`AirlineTokens`, one row per sign-in).
 
-**How it works:**
-```python
-# In app/dependencies.py -> get_system_auth()
-token = authorization.removeprefix("Bearer ")
-if not settings.SECRET or not secrets.compare_digest(token.encode(), settings.SECRET.encode()):
-    raise HTTPException(401, "Invalid system token")
-```
-
-**Example curl:**
 ```bash
-curl -X POST http://localhost:8001/v1/airline/create \
-  -H "Authorization: Bearer <SECRET>" \
-  -H "Content-Type: application/json" \
-  -d '{"apple_identifier": "test.airline.123", "airline_name": "Test Airline"}'
+curl https://<host>/api/v1/airline/<airline_identifier>/aircraft/list \
+  -H "Authorization: Bearer ffb_..."
 ```
 
----
+- `DELETE /airline/{id}/token` signs out: it revokes the token used for the request.
+- `POST /airline/{id}` with `airline_name` renames the airline.
+- `DELETE /airline/{id}` deletes the airline, its data, its tokens and its key files.
 
-### 2. Airline Authentication (apple_identifier)
-**When to use:** Airline-scoped operations
-**Token:** The airline's `apple_identifier` (stored in database)
-**Example:** `<apple_identifier>`
+## Legacy: Apple id as Bearer token
 
-**Endpoints that use Airline Auth:**
-- `GET /v1/airline/{airline_identifier}/aircraft/list`
-- `POST /v1/airline/{airline_identifier}/aircraft/create`
-- `GET /v1/airline/{airline_identifier}/flight/list`
-- `POST /v1/airline/{airline_identifier}/flight/plan/{aircraft_identifier}`
-- `POST /v1/airline/{airline_identifier}/ticket/issue/{flight_identifier}/{passenger_identifier}`
-- etc.
+App versions before verified sign-in send only `apple_identifier` to `airline/create` and use
+it as the Bearer token. This is accepted only while both are true:
 
-**How it works:**
-```python
-# In app/dependencies.py -> get_airline_context()
-1. Extract airline_identifier from URL: /v1/airline/{airline_identifier}/...
-2. Look up airline in database using airline_identifier
-3. Get airline's apple_identifier from json_data
-4. Compare: token == airline.apple_identifier
-```
+- the airline has never used verified sign-in (no row in `AirlineTokens`, revoked ones count);
+- today (UTC) is not after `LEGACY_AUTH_UNTIL` (empty = no end date).
 
-**Example curl:**
-```bash
-# First, get the airline_identifier (SHA1 hash of apple_identifier)
-# Then use the apple_identifier as the Bearer token:
-curl -X GET http://localhost:8001/v1/airline/e8da4a10f16146e0fea48326c993594280c078c2/aircraft/list \
-  -H "Authorization: Bearer <apple_identifier>"
-```
+Otherwise: 401 as a Bearer token, 403 on `airline/create`. So once an airline signs in from
+the new app, its devices with an old version must update.
 
----
+**The unverified path stays open until `LEGACY_AUTH_UNTIL` is set and has passed.**
 
-## How to Find Your Tokens
+## System authentication
 
-### System SECRET
-```bash
-# Check .env.secrets file
-grep SECRET server/.env.secrets
-
-# Or check what Python loads:
-cd server && source ../venv/bin/activate
-python -c "from app.config import settings; print(settings.SECRET)"
-```
-
-### Airline apple_identifier
-```bash
-# After creating an airline, the apple_identifier is in the response:
-curl -X POST http://localhost:8001/v1/airline/create \
-  -H "Authorization: Bearer YOUR_SECRET" \
-  -H "Content-Type: application/json" \
-  -d '{"apple_identifier": "my.airline.id", "airline_name": "My Airline"}'
-
-# Response includes:
-# {
-#   "apple_identifier": "my.airline.id",  <-- This is your airline token!
-#   "airline_identifier": "abc123...",     <-- This goes in the URL
-#   ...
-# }
-```
-
----
-
-## Summary Table
-
-| Endpoint Type | Auth Type | Token Source | Example Token |
-|--------------|-----------|--------------|---------------|
-| System operations | System SECRET | `.env.secrets` file | `<SECRET>` |
-| Airline operations | apple_identifier | Database (from airline creation) | `<apple_identifier>` |
-
----
-
-## PHP vs Python
-
-**PHP:**
-- System operations: No auth check (we added it in Python for security)
-- Airline operations: `$airline->validate()` checks `Bearer token == $airline->apple_identifier`
-
-**Python:**
-- System operations: `SystemAuth` dependency checks `token == settings.SECRET`
-- Airline operations: `CurrentAirline` dependency checks `token == airline.apple_identifier`
-
-
-
+`SystemAuth` checks `Bearer <SECRET>` (`server/.env.secrets`). No route uses it today.
+`SECRET` is also the salt of the QR code hashes.

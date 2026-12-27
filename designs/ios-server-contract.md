@@ -54,30 +54,31 @@ Routes registered as `f"{api_prefix}/airline"`, `f"{api_prefix}/boardingpass"`, 
 
 ### Pattern
 
-Bearer token in `Authorization` header. The token IS the airline's `apple_identifier` (from Apple Sign In).
+Bearer token in `Authorization` header: the `token` returned by `airline/create`.
 
-```swift
-// iOS
-request.setValue("Bearer \(airline.appleIdentifier)", forHTTPHeaderField: "Authorization")
+```
+POST airline/create
+{ "identity_token": "<ASAuthorizationAppleIDCredential.identityToken>",
+  "nonce": "<raw nonce, 16-256 chars>",       // request.nonce = SHA-256 hex of it
+  "airline_name": "My Airline" }              // optional: omitted keeps the current name
+-> airline fields + "token": "ffb_..."        // shown once: keep it in the Keychain
 ```
 
-```python
-# Server (dependencies.py)
-token = credentials.credentials  # From HTTPBearer
-airline = db.query(where apple_identifier == token)
-```
+Status codes: 401 invalid identity token, 403 app too old for this airline, 503 Apple unreachable.
+
+**Legacy** (app versions up to 3.0): the token is the `apple_identifier` itself, also sent alone to `airline/create`. It stops working for an airline at its first verified sign-in, and for all after `LEGACY_AUTH_UNTIL`. See `server/AUTH_EXPLANATION.md`.
 
 ### Per-Endpoint Auth
 
 | Endpoint | Auth | iOS Behavior |
 |----------|------|-------------|
-| `POST airline/create` | **None** | `requireAirline: false` — no Authorization header |
+| `POST airline/create` | **None** (identity token in the body) | `requireAirline: false` — no Authorization header |
 | `GET airline/{id}` | Bearer | Sends `airline.authorizationBearer` |
 | All `aircraft/*`, `passenger/*`, `flight/*`, `ticket/*` | Bearer | Sends `airline.authorizationBearer` |
 | `GET boardingpass/{ticket_id}` (public) | **None** | N/A (opened in browser) |
 | `GET /pages/yourBoardingPass/{id}` | **None** | Opened in Safari/WebView |
 
-**Critical**: `airline/create` must NOT require auth. The `apple_identifier` is the credential itself, sent in the POST body. The app has no token before registration.
+**Critical**: `airline/create` must NOT require a Bearer token: the app has none before signing in.
 
 ## JSON Serialization
 
@@ -149,7 +150,9 @@ Bad:   "2024-06-19T08:00:00"         ← iOS rejects (no timezone)
 ### Airline
 
 ```
-POST  airline/create                              → Airline
+POST  airline/create                              → Airline + token
+POST  airline/{airlineIdentifier}                  → Airline (rename)
+DELETE airline/{airlineIdentifier}/token            → Bool (sign out)
 GET   airline/{airlineIdentifier}                  → Airline
 GET   airline/{airlineIdentifier}/keys             → Airline.Keys
 DELETE airline/{airlineIdentifier}                  → Bool

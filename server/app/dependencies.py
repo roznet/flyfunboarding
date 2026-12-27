@@ -9,17 +9,26 @@ from fastapi import Depends, Header, Path, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_db
+from app.config import settings
 from app.database.tables import airlines
+from app.services import token_service
 from sqlalchemy import select
 
 
 class AirlineContext:
     """Authenticated airline context for request."""
 
-    def __init__(self, airline_id: int, airline_identifier: str, airline_data: dict):
+    def __init__(
+        self,
+        airline_id: int,
+        airline_identifier: str,
+        airline_data: dict,
+        token_id: int | None = None,
+    ):
         self.airline_id = airline_id
         self.airline_identifier = airline_identifier
         self.airline_data = airline_data  # JSON data from database
+        self.token_id = token_id  # None when authenticated with a legacy Apple id
 
 
 async def get_airline_context(
@@ -30,7 +39,10 @@ async def get_airline_context(
     """
     Dependency that validates airline authentication.
 
-    Extracts airline_identifier from path and validates Bearer token.
+    Extracts airline_identifier from path and validates Bearer token, which is either:
+    - a token issued by a verified Sign in with Apple (POST airline/create), or
+    - legacy: the airline's apple_identifier, only until settings.LEGACY_AUTH_UNTIL and
+      only while the airline has never used verified sign-in.
     """
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(
@@ -55,18 +67,38 @@ async def get_airline_context(
 
     airline_dict = dict(row._mapping)
     airline_json = airline_dict.get("json_data", {})
-    apple_identifier = airline_json.get("apple_identifier", "")
+    airline_id = airline_dict["airline_id"]
+    token_id = None
 
-    if apple_identifier != token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid Bearer Token",
-        )
+    if token.startswith(token_service.TOKEN_PREFIX):
+        token_id = await token_service.find_token_id(token, airline_id, db)
+        if token_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid Bearer Token",
+            )
+    else:
+        apple_identifier = airline_json.get("apple_identifier") or ""
+        if not apple_identifier or not secrets.compare_digest(
+            token.encode(), apple_identifier.encode()
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid Bearer Token",
+            )
+        if not settings.legacy_auth_allowed or await token_service.has_verified_sign_in(
+            airline_id, db
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Please update the app and sign in again",
+            )
 
     return AirlineContext(
-        airline_id=airline_dict["airline_id"],
+        airline_id=airline_id,
         airline_identifier=airline_identifier,
         airline_data=airline_json,
+        token_id=token_id,
     )
 
 
@@ -74,8 +106,6 @@ async def get_system_auth(
     authorization: Annotated[str | None, Header()] = None,
 ) -> bool:
     """Dependency for system-level authentication (db setup, etc.)."""
-    from app.config import settings
-
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

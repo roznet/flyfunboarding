@@ -1,7 +1,7 @@
 """
 SQLAlchemy Core table definitions.
 
-Matches the existing MySQL schema exactly - no schema changes.
+Matches the existing MySQL schema exactly, plus AirlineTokens.
 """
 from sqlalchemy import (
     Table,
@@ -33,6 +33,24 @@ airlines = Table(
     Column("airline_identifier", String(255), unique=True, nullable=False),
     Column("json_data", JSON),
     Column("modified", TIMESTAMP, server_default=func.now(), onupdate=func.now()),
+)
+
+# Access tokens issued by verified Sign in with Apple (see services/token_service.py).
+# Not part of the PHP schema: created at startup if missing (main.py lifespan).
+airline_tokens = Table(
+    "AirlineTokens",
+    metadata,
+    Column("token_id", Integer, primary_key=True, autoincrement=True),
+    Column(
+        "airline_id",
+        Integer,
+        ForeignKey("Airlines.airline_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    ),
+    Column("token_hash", String(64), unique=True, nullable=False),
+    Column("created", TIMESTAMP, server_default=func.now(), nullable=False),
+    Column("revoked", TIMESTAMP, nullable=True),
 )
 
 # Settings table (one-to-one with Airlines)
