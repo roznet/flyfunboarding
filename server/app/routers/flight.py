@@ -11,6 +11,7 @@ import uuid
 
 from datetime import datetime
 
+from app.core.limits import check_room
 from app.dependencies import CurrentAirline, DbSession
 from app.database.tables import flights, aircrafts, tickets
 from app.schemas.flight import FlightCreate, FlightResponse
@@ -78,6 +79,8 @@ async def plan_flight(
     if not aircraft:
         raise NotFoundError("Aircraft", aircraft_identifier)
     
+    await check_room(flights, airline.airline_id, db)
+
     # Generate flight identifier
     flight_identifier = flight_identifier_from_data(flight_data.model_dump())
     

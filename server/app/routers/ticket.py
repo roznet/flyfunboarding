@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.mysql import insert as mysql_insert
 import uuid
 
+from app.core.limits import check_room
 from app.dependencies import CurrentAirline, DbSession
 from app.database.tables import tickets, flights, passengers
 from app.schemas.ticket import TicketCreate, TicketResponse, TicketVerify
@@ -88,6 +89,7 @@ async def issue_ticket(
         ticket_identifier = existing_dict.get("ticket_identifier")
         ticket_id = existing_dict.get("ticket_id")
     else:
+        await check_room(tickets, airline.airline_id, db)
         # Generate new ticket identifier
         ticket_identifier = ticket_identifier_from_data()
     

@@ -10,6 +10,7 @@ import uuid
 
 from datetime import datetime
 
+from app.core.limits import check_room
 from app.dependencies import CurrentAirline, DbSession
 from app.database.tables import passengers, tickets
 from app.schemas.passenger import PassengerCreate, PassengerResponse
@@ -104,6 +105,7 @@ async def create_passenger(
             )
         )
     else:
+        await check_room(passengers, airline.airline_id, db)
         passenger_identifier = passenger_identifier_from_apple_identifier(
             passenger_data.apple_identifier
         )

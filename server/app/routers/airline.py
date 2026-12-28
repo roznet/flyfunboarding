@@ -3,7 +3,7 @@ Airline management endpoints.
 
 Matches PHP AirlineController functionality.
 """
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +11,7 @@ from sqlalchemy.dialects.mysql import insert as mysql_insert
 import hashlib
 
 from app.config import settings
+from app.core.limits import check_new_airline
 from app.dependencies import CurrentAirline, DbSession
 from app.database.tables import airlines
 from app.schemas.airline import (
@@ -46,6 +47,7 @@ def airline_identifier_from_apple_identifier(apple_identifier: str) -> str:
 @router.post("/create", response_model=AirlineCreateResponse, status_code=status.HTTP_200_OK)
 async def create_airline(
     airline_data: AirlineCreate,
+    request: Request,
     db: DbSession,
 ):
     """
@@ -77,23 +79,22 @@ async def create_airline(
 
     airline_identifier = airline_identifier_from_apple_identifier(apple_identifier)
 
+    existing_id = await db.scalar(
+        select(airlines.c.airline_id).where(airlines.c.airline_identifier == airline_identifier)
+    )
+
     if not verified:
-        allowed = settings.legacy_auth_allowed
-        if allowed:
-            result = await db.execute(
-                select(airlines.c.airline_id).where(
-                    airlines.c.airline_identifier == airline_identifier
-                )
-            )
-            existing_id = result.scalar_one_or_none()
-            allowed = existing_id is None or not await token_service.has_verified_sign_in(
-                existing_id, db
-            )
+        allowed = settings.legacy_auth_allowed and (
+            existing_id is None or not await token_service.has_verified_sign_in(existing_id, db)
+        )
         if not allowed:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Please update the app to sign in",
             )
+
+    if existing_id is None:
+        check_new_airline(request, verified)
 
     # Prepare JSON data for storage
     json_data = {
@@ -213,7 +214,8 @@ async def get_airline_keys(
     
     # Retrieve or create signature service for this airline
     try:
-        signer = SignatureService.retrieve_or_create(apple_identifier)
+        # Creating a key pair takes a while: not in the event loop
+        signer = await run_in_threadpool(SignatureService.retrieve_or_create, apple_identifier)
     except ValueError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

@@ -11,6 +11,7 @@ from app.config import settings
 from app.database.connection import engine
 from app.database.tables import airline_tokens
 from app.core.exceptions import register_exception_handlers
+from app.core.limits import BodySizeLimitMiddleware
 from sqlalchemy import text
 
 # API route prefix from config (e.g. /api/v1)
@@ -43,7 +44,13 @@ app = FastAPI(
     version="1.0.0",
     description="API for Fly Fun Boarding app",
     lifespan=lifespan,
+    # Interactive docs only while developing
+    docs_url="/docs" if settings.DEBUG else None,
+    redoc_url="/redoc" if settings.DEBUG else None,
+    openapi_url="/openapi.json" if settings.DEBUG else None,
 )
+
+app.add_middleware(BodySizeLimitMiddleware)
 
 # Register custom exception handlers
 register_exception_handlers(app)

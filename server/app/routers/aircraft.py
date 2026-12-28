@@ -10,6 +10,7 @@ import uuid
 
 from datetime import datetime
 
+from app.core.limits import check_room
 from app.dependencies import CurrentAirline, DbSession
 from app.database.tables import aircrafts, flights, tickets
 from app.schemas.aircraft import AircraftCreate, AircraftResponse
@@ -95,6 +96,7 @@ async def create_aircraft(
             .values(json_data=func.json_set(flights.c.json_data, "$.aircraft", copy))
         )
     else:
+        await check_room(aircrafts, airline.airline_id, db)
         aircraft_identifier = aircraft_identifier_from_registration(aircraft_data.registration)
         await db.execute(
             insert(aircrafts).values(
