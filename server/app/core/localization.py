@@ -3,20 +3,8 @@ Localization service for language detection and string translation.
 
 Matches PHP language detection logic from yourBoardingPass.php.
 """
-import httpx
 from typing import Optional
 from fastapi import Request
-import logging
-
-logger = logging.getLogger(__name__)
-
-# Language codes mapped to country codes (matches PHP $languages_codes)
-LANGUAGE_COUNTRY_MAP = {
-    'en': ['US', 'GB', 'AU', 'CA', 'NZ'],
-    'fr': ['FR', 'BE', 'CA', 'CH', 'LU', 'MC', 'SN', 'TD', 'TG', 'TN', 'YT'],
-    'de': ['DE', 'AT', 'CH', 'LI', 'LU', 'BE'],
-    'es': ['ES', 'MX', 'GT', 'HN', 'SV', 'NI', 'CR', 'PA', 'VE', 'CO', 'EC', 'PE', 'BO', 'PY', 'UY', 'AR', 'PR', 'CU', 'DO', 'CL'],
-}
 
 # Language display names (matches PHP $languages_text)
 LANGUAGE_NAMES = {
@@ -45,15 +33,14 @@ async def get_chosen_language(
     default_language: str = 'en'
 ) -> str:
     """
-    Get chosen language based on query param, Accept-Language header, or IP geolocation.
+    Get chosen language based on query param or Accept-Language header.
     
-    Matches PHP: get_chosen_language()
+    PHP's get_chosen_language() also looked up the visitor's IP address with a third party.
     
     Priority:
     1. Query parameter `lang`
     2. Accept-Language header
-    3. IP geolocation (via ipwho.is)
-    4. Default language
+    3. Default language
     
     Args:
         request: FastAPI Request object
@@ -75,24 +62,6 @@ async def get_chosen_language(
         lang_from_header = accept_language.split(',')[0].split(';')[0].strip()[:2].lower()
         if language_has_disclaimer(lang_from_header):
             return lang_from_header
-    
-    # Priority 3: IP geolocation
-    try:
-        client_ip = request.client.host if request.client else None
-        if client_ip:
-            # Use ipwho.is API (same as PHP)
-            async with httpx.AsyncClient(timeout=2.0) as client:
-                response = await client.get(f"http://ipwho.is/{client_ip}")
-                if response.status_code == 200:
-                    data = response.json()
-                    country_code = data.get('country_code')
-                    if country_code:
-                        # Check if country code maps to a language
-                        for lang, countries in LANGUAGE_COUNTRY_MAP.items():
-                            if country_code in countries:
-                                return lang
-    except Exception as e:
-        logger.warning(f"IP geolocation failed: {e}")
     
     # Fallback to default
     return default_language

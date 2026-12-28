@@ -54,7 +54,7 @@ async def your_boarding_pass(
     Matches PHP: GET /pages/yourBoardingPass?ticket={ticket_identifier}&lang={lang}
     
     Features:
-    - Language detection (query param → Accept-Language → IP geolocation)
+    - Language detection (query param → Accept-Language)
     - Boarding pass card display
     - Disclaimer in selected language
     - QR code generation (client-side)
