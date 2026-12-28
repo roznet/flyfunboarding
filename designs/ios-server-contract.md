@@ -60,7 +60,7 @@ Bearer token in `Authorization` header: the `token` returned by `airline/create`
 POST airline/create
 { "identity_token": "<ASAuthorizationAppleIDCredential.identityToken>",
   "nonce": "<raw nonce, 16-256 chars>",       // request.nonce = SHA-256 hex of it
-  "airline_name": "My Airline" }              // optional: omitted keeps the current name
+  "airline_name": "My Airline" }              // optional: omitted keeps the current name (new airline: "My Airline")
 -> airline fields + "token": "ffb_..."        // shown once: keep it in the Keychain
 ```
 

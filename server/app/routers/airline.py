@@ -30,6 +30,9 @@ from app.services.signature_service import SignatureService
 
 router = APIRouter()
 
+# Name of a new airline when the app doesn't send one, same as the app's own default
+DEFAULT_AIRLINE_NAME = "My Airline"
+
 
 def airline_identifier_from_apple_identifier(apple_identifier: str) -> str:
     """
@@ -97,6 +100,8 @@ async def create_airline(
         "apple_identifier": apple_identifier,
         "airline_name": airline_data.airline_name,
     }
+    if verified and airline_data.airline_name is None:
+        json_data["airline_name"] = DEFAULT_AIRLINE_NAME  # only used if the airline is new
 
     # MySQL INSERT ... ON DUPLICATE KEY UPDATE
     stmt = mysql_insert(airlines).values(
