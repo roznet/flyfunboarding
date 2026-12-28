@@ -79,6 +79,8 @@ Rules:
 
 ### Build & Deploy
 
+Use the `/deploy` skill (`.claude/skills/deploy/SKILL.md`): pre-flight, confirmation, rollback image, checks. By hand:
+
 ```bash
 cd ~/flyfunboarding/server
 git pull

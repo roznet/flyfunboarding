@@ -1,0 +1,12 @@
+# Gitignored files Claude Code copies into the worktrees it creates. gitignore syntax.
+# The app doesn't build without the timezones, and its tests without the samples;
+# without airports.db it builds with an empty airport database.
+app/flyfunboarding/secrets.json
+app/flyfunboarding/python/airports.db
+app/flyfunboarding/python/timezones/
+app/flyfunboardingTests/samples/
+# Server tests: the local (dev) database settings
+server/.env
+server/.env.secrets
+# scripts/asc.py
+/.env

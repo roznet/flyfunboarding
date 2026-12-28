@@ -10,7 +10,7 @@ from httpx import AsyncClient, ASGITransport
 
 from app.core import limits
 from app.database.connection import engine
-from app.database.tables import airline_tokens
+from app.database.tables import metadata
 from app.main import app, API
 
 
@@ -29,9 +29,10 @@ async def client() -> AsyncGenerator[AsyncClient, None]:
     Session-scoped to share the same client (and event loop) across all tests.
     This prevents the "attached to a different loop" errors.
     """
-    # ASGITransport doesn't run the lifespan, which creates this table
+    # Creates the tables that are missing: all of them on CI, which starts empty.
+    # (ASGITransport doesn't run the lifespan, which creates AirlineTokens.)
     async with engine.begin() as conn:
-        await conn.run_sync(airline_tokens.create, checkfirst=True)
+        await conn.run_sync(metadata.create_all)
 
     async with AsyncClient(
         transport=ASGITransport(app=app),
