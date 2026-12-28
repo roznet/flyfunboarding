@@ -114,8 +114,9 @@ async def test_get_airline_keys(client: AsyncClient):
     
     assert response.status_code == 200
     data = response.json()
-    # Keys endpoint should return an array (even if empty for now)
-    assert isinstance(data, list)
+    # One object, as in PHP: what the app decodes
+    assert data["baseName"] == apple_identifier
+    assert "BEGIN PUBLIC KEY" in data["publicKey"]
     print(f"✅ Retrieved keys for airline: {airline_identifier}")
 
 

@@ -96,7 +96,10 @@ async def issue_ticket(
         "passenger": passenger.to_json(),
         "flight": flight.to_json(),
         "seatNumber": ticket_data.seat_number,
-        "customLabelValue": ticket_data.custom_label_value or "1",
+        # empty is a choice: no custom label on this ticket
+        "customLabelValue": (
+            "1" if ticket_data.custom_label_value is None else ticket_data.custom_label_value
+        ),
     }
     
     # Prepare insert/update data

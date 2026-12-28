@@ -63,6 +63,13 @@ class BaseJsonModel(BaseModel):
             mode="json",  # Use JSON-compatible types
         )
 
+        # Nested models (a ticket's flight, a flight's aircraft...) the same way: model_dump
+        # only gives their fields, without the unique_identifier ones that the app needs
+        for name, field in type(self).model_fields.items():
+            value = getattr(self, name)
+            if isinstance(value, BaseJsonModel):
+                data[field.alias or name] = value.to_json()
+
         # Merge unique_identifier fields if method exists
         if hasattr(self, "unique_identifier"):
             data.update(self.unique_identifier())

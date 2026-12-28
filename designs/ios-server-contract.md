@@ -239,6 +239,12 @@ var downloadPassUrl: URL {
 }
 ```
 
+## Objects Inside Objects
+
+A ticket contains its flight and passenger, and a flight its aircraft, each with its own `*_id` and `*_identifier`. The app needs them: it edits a ticket by posting to `ticket/issue/{flight}/{passenger}` with the identifiers found inside the ticket, and gives up without a request if they are missing. `BaseJsonModel.to_json()` takes care of it at every level.
+
+An empty `customLabelValue` means no label on that ticket. Left out, it is `"1"`.
+
 ## Stats Format
 
 List endpoints (`aircraft/list`, `passenger/list`, `flight/list`) include stats from related tables:

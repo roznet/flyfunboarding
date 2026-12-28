@@ -229,7 +229,7 @@ async def list_flights(
         json_data["aircraft_id"] = row_dict.get("aircraft_id", -1)
         # Add stats
         stats = []
-        if "tickets_count" in row_dict and row_dict.get("tickets_count", 0) > 0:
+        if "tickets_count" in row_dict:
             stats.append({
                 "table": "Tickets",
                 "count": row_dict.get("tickets_count", 0),
