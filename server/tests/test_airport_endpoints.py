@@ -108,3 +108,51 @@ async def test_get_airport_case_insensitive(client: AsyncClient):
     assert data_lower["ident"] == data_upper["ident"]
     print("✅ Case-insensitive ICAO handling works")
 
+
+
+class FakeSource:
+    """Records the SQL conditions that would reach euro_aip."""
+
+    def __init__(self):
+        self.queries = []
+
+    def get_airports(self, where=None):
+        self.queries.append(where)
+        return []
+
+
+BAD_IDENTS = [
+    "' OR '1'='1", "EGLL' --", "EGLL'", 'EGLL"', "EGLL;", "EG LL", "EGLL\n", "%", "", "A" * 11,
+    "X' UNION SELECT * FROM sqlite_master --", "EGL\u0141",
+]
+
+
+@pytest.mark.parametrize("ident", BAD_IDENTS)
+def test_unexpected_ident_never_reaches_sql(monkeypatch, ident):
+    from app.services.airport_service import AirportService
+
+    source = FakeSource()
+    monkeypatch.setattr(AirportService, "_source", source)
+    assert AirportService.get_airport_by_icao(ident) is None
+    assert source.queries == []
+
+
+@pytest.mark.parametrize("ident", ["EGLL", "egll", "K1G4", "US-0001"])
+def test_real_ident_is_looked_up(monkeypatch, ident):
+    from app.services.airport_service import AirportService
+
+    source = FakeSource()
+    monkeypatch.setattr(AirportService, "_source", source)
+    AirportService.get_airport_by_icao(ident)
+    assert source.queries == [f"ident = '{ident.upper()}'"]
+
+
+@pytest.mark.asyncio
+async def test_injection_through_the_endpoint(client: AsyncClient, monkeypatch):
+    from app.services.airport_service import AirportService
+
+    source = FakeSource()
+    monkeypatch.setattr(AirportService, "_source", source)
+    response = await client.get("/api/v1/airport", params={"icao": "X' OR '1'='1"})
+    assert response.status_code == 400
+    assert source.queries == []

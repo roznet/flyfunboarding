@@ -159,7 +159,7 @@ Singleton wrapping `euro_aip.sources.DatabaseSource` for airport lookups by ICAO
 `NotFoundError`, `AuthenticationError`, `AuthorizationError` with consistent JSON responses. Registered via `register_exception_handlers(app)`.
 
 ### Localization
-Language detection: query param → Accept-Language → IP geolocation (ipwho.is) → default `en`. Supports en/fr/de/es. Used by boarding pass HTML page for field labels and disclaimers.
+Language detection: query param → Accept-Language → default `en`. Supports en/fr/de/es. Used by boarding pass HTML page for field labels and disclaimers.
 
 ## Key Design Decisions
 
