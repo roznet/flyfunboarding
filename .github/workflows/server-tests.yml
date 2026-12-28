@@ -1,0 +1,57 @@
+name: Server tests
+
+# The server's test suite on an empty MySQL (tests/conftest.py creates the tables).
+# Runs on PRs, and on main for the commits /land-pr pushes there directly.
+
+on:
+  pull_request:
+    paths: ['server/**', 'images/**', '.github/workflows/server-tests.yml']
+  push:
+    branches: [main]
+    paths: ['server/**', 'images/**', '.github/workflows/server-tests.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci
+          MYSQL_DATABASE: flyfuntest
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pci"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    defaults:
+      run:
+        working-directory: server
+    env:
+      # Throwaway values for the throwaway database above
+      DB_HOST: 127.0.0.1
+      DB_USER: root
+      DB_PASSWORD: ci
+      DB_NAME: flyfuntest
+      SECRET: ci-only
+      KEYS_PATH: /tmp/keys
+      IMAGES_PATH: ../images
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: server/pyproject.toml
+      - name: Install
+        run: pip install -e '.[dev]' && mkdir -p /tmp/keys
+      - name: Tests
+        # Three airport tests are skipped: euro_aip and its database aren't here
+        run: python -m pytest -q -rs

@@ -16,3 +16,6 @@ bugreport
 !.env.sample
 !.env.secrets.sample
 !.env.docker.example
+# App Store Connect key, python venv
+*.p8
+venv/
