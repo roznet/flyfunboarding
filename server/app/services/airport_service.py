@@ -1,65 +1,23 @@
 """
 Airport service for airport data access.
 
-Uses euro_aip library (DO NOT read airports.db directly).
+Reads app/data/airports.db, an extract of the airport table that the app ships
+(scripts/build_airports_db.py), so that every airport a user can pick is known here.
 Matches PHP Airport class behavior.
 """
 from typing import Optional
 from pathlib import Path
 import logging
-import re
-
-from app.config import settings
+import sqlite3
 
 logger = logging.getLogger(__name__)
 
-# euro_aip puts the code in its SQL as is (all its lookups do), so only let through what an
-# airport ident can be: EGLL, K1G4, US-0001...
-IDENT_PATTERN = re.compile(r"[A-Z0-9-]{1,10}")
+AIRPORTS_DB = Path(__file__).parent.parent / "data" / "airports.db"
 
 
 class AirportService:
-    """
-    Airport data service using euro_aip library.
-    
-    Matches PHP Airport class functionality:
-    - Lookup by ICAO code
-    - Get airport information (name, location, country, etc.)
-    - Get map URLs
-    
-    Uses DatabaseSource from euro_aip.sources for read-only access to airports.db.
-    """
-    
-    _source = None  # Cached DatabaseSource instance
-    
-    @classmethod
-    def _get_source(cls):
-        """
-        Get or create DatabaseSource instance (singleton pattern).
-        
-        Returns:
-            DatabaseSource instance, or None if unavailable
-        """
-        if cls._source is None:
-            try:
-                # Import from euro_aip.sources (where DatabaseSource is actually defined)
-                from euro_aip.sources import DatabaseSource
-                
-                airport_db_path = Path(settings.AIRPORT_DB_PATH)
-                if not airport_db_path.exists():
-                    logger.warning(f"Airport database not found at {airport_db_path}")
-                    return None
-                
-                cls._source = DatabaseSource(str(airport_db_path))
-            except ImportError as e:
-                logger.warning(f"Could not import euro_aip library: {e}. Airport data will not be available.")
-                cls._source = None
-            except Exception as e:
-                logger.error(f"Error initializing DatabaseSource: {e}")
-                cls._source = None
-        
-        return cls._source
-    
+    """Airport lookups by ident (ICAO code, or the local one for small airfields)."""
+
     @classmethod
     def get_airport_by_icao(cls, icao: str) -> Optional[dict]:
         """
@@ -73,38 +31,20 @@ class AirportService:
         Returns:
             Dictionary with airport information, or None if not found
         """
-        # Normalize ICAO to uppercase
-        icao = icao.upper()
-        if not IDENT_PATTERN.fullmatch(icao):
-            return None
-        
-        source = cls._get_source()
-        if source is None:
-            return None
-        
         try:
-            # Query airport by ICAO using DatabaseSource
-            airports = source.get_airports(where=f"ident = '{icao}'")
-            
-            if airports and len(airports) > 0:
-                airport = airports[0]
-                # Convert Airport object to dictionary format matching PHP structure
-                return {
-                    'ident': airport.ident,
-                    'name': airport.name,
-                    'municipality': airport.municipality,
-                    'iso_country': airport.iso_country,
-                    'latitude_deg': airport.latitude_deg,
-                    'longitude_deg': airport.longitude_deg,
-                    'elevation_ft': airport.elevation_ft,
-                    'iata_code': airport.iata_code,
-                    'type': airport.type,
-                }
-        except Exception as e:
-            logger.error(f"Error getting airport {icao}: {e}")
+            db = sqlite3.connect(f"{AIRPORTS_DB.as_uri()}?mode=ro&immutable=1", uri=True)
+            try:
+                db.row_factory = sqlite3.Row
+                row = db.execute(
+                    "SELECT * FROM airports WHERE ident = ?", (icao.upper(),)
+                ).fetchone()
+            finally:
+                db.close()
+        except sqlite3.Error as e:
+            # A pass without airport details is better than no pass
+            logger.error(f"Error reading airport data: {e}")
             return None
-        
-        return None
+        return dict(row) if row else None
     
     @classmethod
     def get_map_url(cls, icao: str) -> Optional[str]:

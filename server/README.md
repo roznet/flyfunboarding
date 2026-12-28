@@ -34,17 +34,12 @@ This is the Python/FastAPI implementation of the Fly Fun Boarding server, migrat
    # Both are read from server/ whatever the current directory; .env.secrets wins on duplicates
    ```
 
-4. **Install euro_aip library** (local dependency):
-   ```bash
-   pip install -e ~/Developer/public/rzflight/euro_aip/
-   ```
-
-5. **Run the application**:
+4. **Run the application**:
    ```bash
    uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
    ```
 
-6. **Access the API**:
+5. **Access the API**:
    - API: http://localhost:8000
    - Health check: http://localhost:8000/health
    - OpenAPI docs: http://localhost:8000/docs (only with `DEBUG=true`)
@@ -99,14 +94,13 @@ Key variables:
 - `SECRET` - System authentication secret
 - `CERTIFICATE_PATH`, `CERTIFICATE_PASSWORD`, `WWDR_PATH` - Apple Wallet certificates
 - `KEYS_PATH` - Directory for RSA keys
-- `AIRPORT_DB_PATH` - Path to airports.db (used by euro_aip)
 
 ## Architecture
 
 - **Database**: SQLAlchemy Core (NOT ORM) - type-safe query building
 - **Authentication**: FastAPI dependency injection
 - **PKPass**: `passes-rs-py` library
-- **Airport Data**: `euro_aip` library (never read airports.db directly)
+- **Airport Data**: `app/data/airports.db`, an extract of the app's airport table (`scripts/build_airports_db.py`)
 
 See `designs/MIGRATION_DESIGN.md` for complete architecture documentation.
 

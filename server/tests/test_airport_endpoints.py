@@ -12,12 +12,6 @@ from httpx import AsyncClient
 @pytest.mark.asyncio
 async def test_get_airport_by_query_param(client: AsyncClient):
     """Test getting airport by ICAO query parameter."""
-    from app.services.airport_service import AirportService
-    
-    # Skip if airport service is not available
-    if AirportService._get_source() is None:
-        pytest.skip("Airport service not available (euro_aip library not installed or database not found)")
-    
     # Test with a well-known airport (London Heathrow)
     response = await client.get("/api/v1/airport", params={"icao": "EGLL"})
     
@@ -35,12 +29,6 @@ async def test_get_airport_by_query_param(client: AsyncClient):
 @pytest.mark.asyncio
 async def test_get_airport_by_path(client: AsyncClient):
     """Test getting airport by ICAO path parameter."""
-    from app.services.airport_service import AirportService
-    
-    # Skip if airport service is not available
-    if AirportService._get_source() is None:
-        pytest.skip("Airport service not available (euro_aip library not installed or database not found)")
-    
     # Test with another well-known airport (JFK)
     response = await client.get("/api/v1/airport/info/KJFK")
     
@@ -88,12 +76,6 @@ async def test_get_airport_missing_icao(client: AsyncClient):
 @pytest.mark.asyncio
 async def test_get_airport_case_insensitive(client: AsyncClient):
     """Test that ICAO codes are case-insensitive."""
-    from app.services.airport_service import AirportService
-    
-    # Skip if airport service is not available
-    if AirportService._get_source() is None:
-        pytest.skip("Airport service not available (euro_aip library not installed or database not found)")
-    
     # Test with lowercase
     response_lower = await client.get("/api/v1/airport/info/egll")
     assert response_lower.status_code == 200
@@ -109,50 +91,43 @@ async def test_get_airport_case_insensitive(client: AsyncClient):
     print("✅ Case-insensitive ICAO handling works")
 
 
-
-class FakeSource:
-    """Records the SQL conditions that would reach euro_aip."""
-
-    def __init__(self):
-        self.queries = []
-
-    def get_airports(self, where=None):
-        self.queries.append(where)
-        return []
-
-
-BAD_IDENTS = [
-    "' OR '1'='1", "EGLL' --", "EGLL'", 'EGLL"', "EGLL;", "EG LL", "EGLL\n", "%", "", "A" * 11,
-    "X' UNION SELECT * FROM sqlite_master --", "EGL\u0141",
-]
-
-
-@pytest.mark.parametrize("ident", BAD_IDENTS)
-def test_unexpected_ident_never_reaches_sql(monkeypatch, ident):
+@pytest.mark.parametrize("ident", [
+    "' OR '1'='1", "EGLL' --", "EGLL;", "EGLL\n", "%", "", "X' UNION SELECT * FROM sqlite_master --",
+])
+def test_unexpected_ident_is_not_found(ident):
     from app.services.airport_service import AirportService
 
-    source = FakeSource()
-    monkeypatch.setattr(AirportService, "_source", source)
     assert AirportService.get_airport_by_icao(ident) is None
-    assert source.queries == []
-
-
-@pytest.mark.parametrize("ident", ["EGLL", "egll", "K1G4", "US-0001"])
-def test_real_ident_is_looked_up(monkeypatch, ident):
-    from app.services.airport_service import AirportService
-
-    source = FakeSource()
-    monkeypatch.setattr(AirportService, "_source", source)
-    AirportService.get_airport_by_icao(ident)
-    assert source.queries == [f"ident = '{ident.upper()}'"]
 
 
 @pytest.mark.asyncio
-async def test_injection_through_the_endpoint(client: AsyncClient, monkeypatch):
-    from app.services.airport_service import AirportService
-
-    source = FakeSource()
-    monkeypatch.setattr(AirportService, "_source", source)
+async def test_injection_through_the_endpoint(client: AsyncClient):
     response = await client.get("/api/v1/airport", params={"icao": "X' OR '1'='1"})
     assert response.status_code == 400
-    assert source.queries == []
+
+
+def test_small_airfield_is_known():
+    from app.services.airport_service import AirportService
+
+    assert AirportService.get_city("55H") == "Atlanta"
+    assert AirportService.get_location("55H") is not None
+
+
+def test_missing_data_is_not_an_error(monkeypatch, tmp_path):
+    from app.services import airport_service
+
+    monkeypatch.setattr(airport_service, "AIRPORTS_DB", tmp_path / "missing.db")
+    assert airport_service.AirportService.get_airport_by_icao("EGLL") is None
+
+
+@pytest.mark.parametrize("info, expected", [
+    ({"name": "Short Field", "municipality": "Town"}, "Short Field"),
+    ({"name": "A Very Long Airport Name Indeed", "municipality": "Town"}, "Town"),
+    ({"name": "A Very Long Airport Name Indeed", "municipality": None}, "A Very Long Airport Name Indeed"),
+])
+def test_label_that_fits(monkeypatch, info, expected):
+    from app.models.airport import Airport
+    from app.services.airport_service import AirportService
+
+    monkeypatch.setattr(AirportService, "get_airport_by_icao", lambda icao: info)
+    assert Airport(icao="EGLL").fit_name(20) == expected
