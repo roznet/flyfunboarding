@@ -9,7 +9,7 @@ This document outlines the design for migrating the Fly Fun Boarding server from
 1. **Database**: SQLAlchemy Core (NOT ORM) - Type-safe query building without ORM complexity
 2. **PKPass Library**: `passes-rs-py` - Rust-based, high-performance library
 3. **Database Schema**: No changes - Python backend operates on existing MySQL schema unchanged (no Alembic migrations)
-4. **Airport Data**: Use `euro_aip` library - **DO NOT read airports.db directly**
+4. **Airport Data**: Use `euro_aip` library - **DO NOT read airports.db directly** (superseded: see AirportService in `server-architecture.md`)
 5. **Configuration**: `.env` files with `pydantic-settings` - Secure, Docker-friendly
 6. **Web Pages**: Public, read-only, no authentication required (`/pages/*`)
 7. **Error Format**: Standardized JSON error responses

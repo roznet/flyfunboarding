@@ -96,7 +96,6 @@ class Settings(BaseSettings):
     # File Paths
     KEYS_PATH: Path = BASE_DIR / "keys"
     IMAGES_PATH: Path = BASE_DIR / "images"
-    AIRPORT_DB_PATH: Path = BASE_DIR / "data" / "airports.db"  # Used by euro_aip library (DO NOT read directly)
 
     # Security
     SECRET: str = ""
