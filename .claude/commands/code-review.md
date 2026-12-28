@@ -133,8 +133,8 @@ Apply all of the following in the single pass:
   aircraft, passengers, flights or tickets.
 - Routes without sign-in, or that create rows: size, length, rate and row limits
   (`core/limits.py`).
-- Airport idents and file names built from input: only through the existing patterns
-  (`IDENT_PATTERN`, `KEY_NAME_PATTERN`). No SQL or path made from raw input.
+- No SQL or path made from raw input: bound parameters, and `KEY_NAME_PATTERN` for the key
+  files.
 - Text shown on the public page is escaped, in HTML, CSS and script contexts.
 - Tokens: stored hashed on the server and in the keychain in the app, never logged. Apple
   identity tokens fully verified (signature, audience, issuer, expiry, nonce).

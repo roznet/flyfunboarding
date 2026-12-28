@@ -59,7 +59,7 @@ Skip it for a PR that touches only docs, skills, commands or workflows.
    and copy the files listed in `.worktreeinclude` into it; never switch the main checkout.
 2. By what the diff touches (commands in `CLAUDE.md`, "Build and test"):
    - `server/`, `images/` → the server's suite. Green `Server tests` on the head commit also
-     counts. More skips than the three airport tests → find out why.
+     counts. Skipped tests → find out why.
    - `app/` → the unit tests, signed, on a concrete simulator, counts read from the
      `.xcresult`. If shared code changed, build the `flyfunairports` scheme too.
    - Routes, schemas, models or `RemoteService.swift` → the contract test
