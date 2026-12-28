@@ -27,7 +27,7 @@ worktree test its own code.
 
 ```bash
 source "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/server/venv/bin/activate"
-cd server && python -m pytest -q -rs          # ~165 tests, seconds; 3 airport tests may be skipped
+cd server && python -m pytest -q -rs          # ~160 tests, seconds, none skipped
 ```
 
 `ruff` has a backlog of ~200 findings: don't add to it in what you touch, don't fix it on the side.
@@ -61,6 +61,8 @@ app and its tests on every push touching `app/`, but runs none. The review bot o
 - **Sign-in is mid-transition**: unverified Apple ids are still accepted until
   `LEGACY_AUTH_UNTIL` (`deployment.md`, "Ending legacy sign-in").
 - **`keys/` on the server can't be recreated**: losing an airline's key invalidates its tickets.
+- **`server/app/data/airports.db` is in Git LFS.** Without `git-lfs` a checkout has a small text
+  file instead: the server runs and `/health` is fine, but passes lose the airport names.
 - **Secrets**: never in `environment:` of the compose file, never printed.
 - **Never commit real user data**: passenger names, Apple ids, tickets. Fixtures are invented.
 - `project.pbxproj` has no synchronized folders: a new Swift file has to be added by hand

@@ -128,8 +128,8 @@ not a changelog. No doc needed? Say so in the brief.
 Run what's relevant, once each, and record the real outcome (counts, not "looks good").
 Commands are in `CLAUDE.md`, "Build and test".
 
-- **Server touched:** the full suite. Read the skips: only the three airport tests may be
-  skipped, and tests that skip because an airline couldn't be created hide a real failure.
+- **Server touched:** the full suite. None should be skipped: tests that skip because an
+  airline couldn't be created hide a real failure.
 - **App touched:** the unit tests, signed, on a concrete simulator. Read the count back
   from the `.xcresult` (`xcrun xcresulttool get test-results summary --path <xcresult>`): a
   filter that matches nothing still prints `TEST SUCCEEDED`. If code shared with
@@ -214,7 +214,7 @@ Before writing it, re-read your diff for the gaps an honest agent still misses:
 - <concrete failure> → you'd notice it as <symptom / log line>
 
 **How we know it works**
-- Verified: <what ran, with counts — e.g. "server 163 passed, 3 skipped; app 7 passed; contract test passed">
+- Verified: <what ran, with counts — e.g. "server 162 passed; app 7 passed; contract test passed">
 - Not verified: <what didn't, and why>
 
 **Worth making sure you understand**   (2–4 questions specific to this diff)

@@ -87,9 +87,10 @@ One command per tool call, read each result before the next.
    confirmed: stop and go back to the pre-flight.
 2. Build. The old container keeps running, so a failure here changes nothing:
    ```bash
-   ssh brice@flyfun.aero 'cd ~/flyfunboarding/server && docker compose build -q --pull && docker run --rm server-flyfunboarding-api:latest python -c "import app.main; print(\"image starts\")"'
+   ssh brice@flyfun.aero 'cd ~/flyfunboarding/server && docker compose build -q --pull && docker run --rm server-flyfunboarding-api:latest python -c "import app.main; from app.services.airport_service import AirportService as A; assert A.get_airport_by_icao(\"EGLL\"); print(\"image starts\")"'
    ```
-   `--pull` takes the newest `python:3.13-slim`, i.e. its Debian security fixes. No
+   `--pull` takes the newest `python:3.13-slim`, i.e. its Debian security fixes. The
+   airport lookup fails if the checkout has the Git LFS pointer instead of `airports.db`. No
    `image starts` → stop: put the tag back (`docker tag server-flyfunboarding-api:pre-TARGET_SHORT
    server-flyfunboarding-api:latest`) and diagnose.
 3. SQL that goes before the switch, if any ("Schema change"). Then switch (a few seconds

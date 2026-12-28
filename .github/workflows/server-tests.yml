@@ -45,6 +45,8 @@ jobs:
       IMAGES_PATH: ../images
     steps:
       - uses: actions/checkout@v4
+        with:
+          lfs: true   # server/app/data/airports.db
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -53,5 +55,4 @@ jobs:
       - name: Install
         run: pip install -e '.[dev]' && mkdir -p /tmp/keys
       - name: Tests
-        # Three airport tests are skipped: euro_aip and its database aren't here
         run: python -m pytest -q -rs
