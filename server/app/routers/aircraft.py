@@ -4,15 +4,14 @@ Aircraft API router.
 Matches PHP AircraftController endpoints.
 """
 from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import select, delete
+from sqlalchemy import JSON, cast, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.dialects.mysql import insert as mysql_insert
 import uuid
 
 from datetime import datetime
 
 from app.dependencies import CurrentAirline, DbSession
-from app.database.tables import aircrafts, flights
+from app.database.tables import aircrafts, flights, tickets
 from app.schemas.aircraft import AircraftCreate, AircraftResponse
 from app.models.aircraft import Aircraft
 from app.core.exceptions import NotFoundError
@@ -46,28 +45,66 @@ async def create_aircraft(
     db: DbSession,
 ):
     """
-    Create or update an aircraft.
-    
+    Create an aircraft, or edit the one with this aircraft_identifier.
+
     Matches PHP: POST /v1/airline/{airline_identifier}/aircraft/create
     """
-    aircraft_identifier = aircraft_identifier_from_registration(aircraft_data.registration)
-    
     json_data = {
         "registration": aircraft_data.registration,
         "type": aircraft_data.type,
     }
-    
-    stmt = mysql_insert(aircrafts).values(
-        airline_id=airline.airline_id,
-        aircraft_identifier=aircraft_identifier,
-        json_data=json_data,
-    )
-    stmt = stmt.on_duplicate_key_update(
-        json_data=json_data,
-    )
-    await db.execute(stmt)
+
+    aircraft_id = None
+    if aircraft_data.aircraft_identifier:
+        result = await db.execute(
+            select(aircrafts.c.aircraft_id).where(
+                aircrafts.c.aircraft_identifier == aircraft_data.aircraft_identifier,
+                aircrafts.c.airline_id == airline.airline_id,
+            )
+        )
+        aircraft_id = result.scalar_one_or_none()
+
+    if aircraft_id is not None:
+        aircraft_identifier = aircraft_data.aircraft_identifier
+        await db.execute(
+            update(aircrafts)
+            .where(aircrafts.c.aircraft_id == aircraft_id)
+            .values(json_data=json_data)
+        )
+        # Flights have a copy of their aircraft, and tickets of their flight
+        copy = cast(
+            {
+                **json_data,
+                "aircraft_id": aircraft_id,
+                "aircraft_identifier": aircraft_identifier,
+            },
+            JSON,
+        )
+        await db.execute(
+            update(tickets)
+            .where(
+                tickets.c.flight_id.in_(
+                    select(flights.c.flight_id).where(flights.c.aircraft_id == aircraft_id)
+                )
+            )
+            .values(json_data=func.json_set(tickets.c.json_data, "$.flight.aircraft", copy))
+        )
+        await db.execute(
+            update(flights)
+            .where(flights.c.aircraft_id == aircraft_id)
+            .values(json_data=func.json_set(flights.c.json_data, "$.aircraft", copy))
+        )
+    else:
+        aircraft_identifier = aircraft_identifier_from_registration(aircraft_data.registration)
+        await db.execute(
+            insert(aircrafts).values(
+                airline_id=airline.airline_id,
+                aircraft_identifier=aircraft_identifier,
+                json_data=json_data,
+            )
+        )
     await db.commit()
-    
+
     # Fetch the created/updated aircraft
     query = select(
         aircrafts.c.aircraft_id,

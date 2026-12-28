@@ -11,7 +11,10 @@ class PassengerCreate(BaseModel):
     first_name: Optional[str] = Field(None, alias="firstName")
     middle_name: Optional[str] = Field(None, alias="middleName")
     last_name: Optional[str] = Field(None, alias="lastName")
-    apple_identifier: str = Field(..., alias="apple_identifier")
+    apple_identifier: str = Field(
+        ..., alias="apple_identifier", description="Id of the contact on the phone, can be empty"
+    )
+    passenger_identifier: Optional[str] = Field(None, description="Set to edit that passenger")
 
     class Config:
         populate_by_name = True

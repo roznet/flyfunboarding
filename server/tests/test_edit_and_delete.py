@@ -1,4 +1,4 @@
-"""Routes the app uses that were lost in the move from PHP: amend a flight, delete an aircraft."""
+"""Amend, edit and delete, as the app does, with the copies kept in flights and tickets."""
 import uuid
 
 import pytest
@@ -35,7 +35,9 @@ class Airline:
         self.headers = {"Authorization": f"Bearer {apple_id}"}
         self.aircraft = await self.post("/aircraft/create", {"registration": "N1", "type": "SR22"})
         self.flight = await self.post(f"/flight/plan/{self.aircraft['aircraft_identifier']}", FLIGHT)
-        passenger = await self.post("/passenger/create", {"formattedName": "P", "apple_identifier": "x"})
+        self.passenger = passenger = await self.post(
+            "/passenger/create", {"formattedName": "P", "apple_identifier": ""}
+        )
         self.ticket = await self.post(
             f"/ticket/issue/{self.flight['flight_identifier']}/{passenger['passenger_identifier']}",
             {"seatNumber": "2A", "customLabelValue": "3"},
@@ -107,3 +109,72 @@ async def test_delete_aircraft_with_its_flights_and_tickets(airline, other):
     assert len((await airline.call("GET", "/passenger/list")).json()) == 1
     assert (await airline.call("DELETE", path)).status_code == 404
     assert len((await other.call("GET", "/ticket/list")).json()) == 1
+
+
+async def names(airline):
+    return [p["formattedName"] for p in (await airline.call("GET", "/passenger/list")).json()]
+
+
+async def the_ticket(airline):
+    return (await airline.call("GET", f"/ticket/{airline.ticket['ticket_identifier']}")).json()
+
+
+async def test_edit_aircraft_in_place(airline, other):
+    edited = await airline.post("/aircraft/create", {**airline.aircraft, "registration": "N2"})
+    assert edited["aircraft_identifier"] == airline.aircraft["aircraft_identifier"]
+    listed = (await airline.call("GET", "/aircraft/list")).json()
+    assert [a["registration"] for a in listed] == ["N2"]
+
+    # the copies have it, and nothing else of them changed
+    flight = (await airline.call("GET", "/flight/list")).json()[0]
+    assert flight["aircraft"]["registration"] == "N2"
+    assert flight["aircraft"]["aircraft_identifier"] == edited["aircraft_identifier"]
+    ticket = await the_ticket(airline)
+    assert ticket["flight"]["aircraft"]["registration"] == "N2"
+    assert (ticket["flight"]["gate"], ticket["seatNumber"]) == ("1", "2A")
+    assert (await the_ticket(other))["flight"]["aircraft"]["registration"] == "N1"
+
+
+async def test_edit_passenger_in_place(airline, other):
+    edited = await airline.post("/passenger/create", {**airline.passenger, "formattedName": "Q"})
+    assert edited["passenger_identifier"] == airline.passenger["passenger_identifier"]
+    assert await names(airline) == ["Q"]
+    ticket = await the_ticket(airline)
+    assert ticket["passenger"]["formattedName"] == "Q"
+    assert ticket["seatNumber"] == "2A"
+    # still linked to it
+    tickets = await airline.call("GET", f"/passenger/{edited['passenger_identifier']}/tickets")
+    copy = tickets.json()[0]["passenger"]
+    assert (copy["formattedName"], copy["passengerIdentifier"]) == ("Q", edited["passenger_identifier"])
+    assert (await the_ticket(other))["passenger"]["formattedName"] == "P"
+
+
+async def test_cannot_edit_another_airline(airline, other):
+    """An identifier of another airline creates a new object here, theirs is untouched."""
+    a = await airline.post("/aircraft/create", {**other.aircraft, "registration": "HACK"})
+    p = await airline.post("/passenger/create", {**other.passenger, "formattedName": "HACK"})
+    assert a["aircraft_identifier"] != other.aircraft["aircraft_identifier"]
+    assert p["passenger_identifier"] != other.passenger["passenger_identifier"]
+    assert (await other.call("GET", "/aircraft/list")).json()[0]["registration"] == "N1"
+    assert await names(other) == ["P"]
+    ticket = await the_ticket(other)
+    assert ticket["passenger"]["formattedName"] == "P"
+    assert ticket["flight"]["aircraft"]["registration"] == "N1"
+
+
+async def test_contact_added_twice_is_one_passenger(airline, other):
+    contact = {"apple_identifier": "410FE041-5C4E:ABPerson", "passenger_identifier": "410FE041-5C4E"}
+    first = await airline.post("/passenger/create", {**contact, "formattedName": "Ann"})
+    again = await airline.post("/passenger/create", {**contact, "formattedName": "Ann B"})
+    assert again["passenger_identifier"] == first["passenger_identifier"]
+    assert await names(airline) == ["P", "Ann B"]
+    # the same contact in another airline is its own passenger
+    elsewhere = await other.post("/passenger/create", {**contact, "formattedName": "Ann C"})
+    assert elsewhere["passenger_identifier"] != first["passenger_identifier"]
+    assert await names(airline) == ["P", "Ann B"]
+
+
+async def test_passengers_without_contact_stay_separate(airline):
+    for name in ("Same", "Same"):
+        await airline.post("/passenger/create", {"formattedName": name, "apple_identifier": ""})
+    assert await names(airline) == ["P", "Same", "Same"]

@@ -4,9 +4,8 @@ Passenger API router.
 Matches PHP PassengerController endpoints.
 """
 from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import JSON, cast, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.dialects.mysql import insert as mysql_insert
 import uuid
 
 from datetime import datetime
@@ -46,12 +45,14 @@ async def create_passenger(
     db: DbSession,
 ):
     """
-    Create or update a passenger.
-    
+    Create a passenger, or edit the one with this passenger_identifier.
+
+    A contact added a second time (same apple_identifier) also edits its passenger. For a
+    new contact the app sends a passenger_identifier made from the contact's id, unknown
+    here: that creates the passenger, with an identifier of our own.
+
     Matches PHP: POST /v1/airline/{airline_identifier}/passenger/create
     """
-    passenger_identifier = passenger_identifier_from_apple_identifier(passenger_data.apple_identifier)
-    
     json_data = {
         "formattedName": passenger_data.formatted_name,
         "firstName": passenger_data.first_name,
@@ -59,16 +60,62 @@ async def create_passenger(
         "lastName": passenger_data.last_name,
         "apple_identifier": passenger_data.apple_identifier,
     }
-    
-    stmt = mysql_insert(passengers).values(
-        airline_id=airline.airline_id,
-        passenger_identifier=passenger_identifier,
-        json_data=json_data,
-    )
-    stmt = stmt.on_duplicate_key_update(json_data=json_data)
-    await db.execute(stmt)
+
+    async def find(condition):
+        result = await db.execute(
+            select(passengers.c.passenger_id, passengers.c.passenger_identifier)
+            .where(condition, passengers.c.airline_id == airline.airline_id)
+            .order_by(passengers.c.passenger_id)
+            .limit(1)
+        )
+        return result.fetchone()
+
+    existing = None
+    if passenger_data.passenger_identifier:
+        existing = await find(
+            passengers.c.passenger_identifier == passenger_data.passenger_identifier
+        )
+    if existing is None and passenger_data.apple_identifier:
+        existing = await find(
+            passengers.c.json_data["apple_identifier"].as_string()
+            == passenger_data.apple_identifier
+        )
+
+    if existing is not None:
+        passenger_identifier = existing.passenger_identifier
+        await db.execute(
+            update(passengers)
+            .where(passengers.c.passenger_id == existing.passenger_id)
+            .values(json_data=json_data)
+        )
+        # Tickets have a copy of their passenger
+        copy = Passenger.model_validate(
+            {
+                **json_data,
+                "passengerId": existing.passenger_id,
+                "passengerIdentifier": passenger_identifier,
+            }
+        ).to_json()
+        await db.execute(
+            update(tickets)
+            .where(tickets.c.passenger_id == existing.passenger_id)
+            .values(
+                json_data=func.json_set(tickets.c.json_data, "$.passenger", cast(copy, JSON))
+            )
+        )
+    else:
+        passenger_identifier = passenger_identifier_from_apple_identifier(
+            passenger_data.apple_identifier
+        )
+        await db.execute(
+            insert(passengers).values(
+                airline_id=airline.airline_id,
+                passenger_identifier=passenger_identifier,
+                json_data=json_data,
+            )
+        )
     await db.commit()
-    
+
     # Fetch the created/updated passenger
     query = select(
         passengers.c.passenger_id,
