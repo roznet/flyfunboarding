@@ -241,6 +241,16 @@ var downloadPassUrl: URL {
 }
 ```
 
+## Checking the Contract
+
+`serverContractTests` (app tests) makes every call of `RemoteService` to a local server. Skipped unless asked for:
+
+1. Point `flyfun_base_url_simulator` in `secrets.json` to the local server, e.g. `https://localhost.ro-z.me:8443`.
+2. In `server/`: `uvicorn app.main:app --port 8443 --ssl-certfile ... --ssl-keyfile ...`
+3. `TEST_RUNNER_FFB_CONTRACT=1 xcodebuild test -project flyfunboarding.xcodeproj -scheme flyfunboarding -destination 'platform=iOS Simulator,name=...'`
+
+It creates an airline with the legacy sign-in and deletes it at the end, so `LEGACY_AUTH_UNTIL` must be empty or in the future on that server.
+
 ## Stats Format
 
 List endpoints (`aircraft/list`, `passenger/list`, `flight/list`) include stats from related tables:
