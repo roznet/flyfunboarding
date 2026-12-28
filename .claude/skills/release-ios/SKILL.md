@@ -104,10 +104,10 @@ Here, warn, and propose an edit, if since the last release:
   to a server) → `app/appstore/privacy.md` and the App Privacy label in App Store Connect;
 - **a new permission** is asked for → a clear usage description.
 
-**No privacy manifest yet.** The app has no `PrivacyInfo.xcprivacy`, though it uses
-`UserDefaults` (through RZUtils), which is a required-reason API. 3.0 was accepted without it
-(2026-02). Warn each time until it is added; if Apple mails ITMS-91053 after an upload, this is
-why. connectstats' `ConnectStats/PrivacyInfo.xcprivacy` is a model.
+Both also go in the **privacy manifest**, `app/flyfunboarding/PrivacyInfo.xcprivacy`, which must
+agree with `privacy.md` and the label. It covers the packages too: a package update that starts
+using another required-reason API (file dates, boot time, disk space...) needs a new entry, or
+Apple mails ITMS-91053 after the upload.
 
 ### 2d — Packages (blocking)
 
@@ -226,6 +226,7 @@ plutil -p "$ARCHIVE_PATH/Info.plist" | grep -E 'CFBundle(ShortVersionString|Vers
 git status --porcelain -- app
 [ "$(git rev-parse HEAD)" = "$(cat "$CLAUDE_JOB_DIR/tmp/release_sha")" ] && echo "HEAD is the archived commit"
 python3 scripts/check_app_resources.py --app "$APP"
+plutil -lint "$APP/PrivacyInfo.xcprivacy"
 plutil -p "$APP/Info.plist" | grep -E 'ITSApp|UsageDescription'
 ls "$ARCHIVE_PATH/dSYMs/" | grep flyfunboarding.app
 codesign -d --entitlements - "$APP" 2>/dev/null | grep applesignin

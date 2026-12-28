@@ -39,6 +39,7 @@
 		422120B42AAB573600927780 /* AirportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 422120B32AAB573600927780 /* AirportView.swift */; };
 		422120B62AAB592D00927780 /* AirportModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 422120B52AAB592D00927780 /* AirportModel.swift */; };
 		4245DB1929BCBDB6004B9953 /* secrets.json in Resources */ = {isa = PBXBuildFile; fileRef = 4245DB1829BCBDB5004B9953 /* secrets.json */; };
+		42F0A1022F01C00000A1B2C3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 42F0A1012F01C00000A1B2C3 /* PrivacyInfo.xcprivacy */; };
 		4245DB1C29BCBE40004B9953 /* Secrets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4245DB1B29BCBE40004B9953 /* Secrets.swift */; };
 		4247B9AC29D22CDF00B312AC /* RZExternalUniversal in Frameworks */ = {isa = PBXBuildFile; productRef = 4247B9AB29D22CDF00B312AC /* RZExternalUniversal */; };
 		4247B9B029D2310000B312AC /* combined-shapefile.dbf in Resources */ = {isa = PBXBuildFile; fileRef = 4247B9AE29D2310000B312AC /* combined-shapefile.dbf */; };
@@ -169,6 +170,7 @@
 		422120B32AAB573600927780 /* AirportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AirportView.swift; path = Source/AirportView.swift; sourceTree = "<group>"; };
 		422120B52AAB592D00927780 /* AirportModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AirportModel.swift; path = Source/AirportModel.swift; sourceTree = "<group>"; };
 		4245DB1829BCBDB5004B9953 /* secrets.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = secrets.json; sourceTree = "<group>"; };
+		42F0A1012F01C00000A1B2C3 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		4245DB1B29BCBE40004B9953 /* Secrets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Secrets.swift; path = Source/Secrets.swift; sourceTree = "<group>"; };
 		4247B9AE29D2310000B312AC /* combined-shapefile.dbf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "combined-shapefile.dbf"; path = "python/timezones/combined-shapefile.dbf"; sourceTree = "<group>"; };
 		4247B9AF29D2310000B312AC /* combined-shapefile.shp */ = {isa = PBXFileReference; lastKnownFileType = file; name = "combined-shapefile.shp"; path = "python/timezones/combined-shapefile.shp"; sourceTree = "<group>"; };
@@ -452,6 +454,7 @@
 				4269B41329BBCA54009891C6 /* App */,
 				4269B40F29BBC9A9009891C6 /* flyfunboarding.entitlements */,
 				4269B3E929BBC84C009891C6 /* Assets.xcassets */,
+				42F0A1012F01C00000A1B2C3 /* PrivacyInfo.xcprivacy */,
 				4245DB1A29BCBDC0004B9953 /* SupportingFiles */,
 				4269B3EB29BBC84C009891C6 /* Preview Content */,
 			);
@@ -803,6 +806,7 @@
 				42E58E2029C2590200185971 /* Localizable.strings in Resources */,
 				4247B9B029D2310000B312AC /* combined-shapefile.dbf in Resources */,
 				4245DB1929BCBDB6004B9953 /* secrets.json in Resources */,
+				42F0A1022F01C00000A1B2C3 /* PrivacyInfo.xcprivacy in Resources */,
 				4247B9B329D235F500B312AC /* combined-shapefile.shx in Resources */,
 				42E58E1929BFD45000185971 /* airports.db in Resources */,
 				4269B3EA29BBC84C009891C6 /* Assets.xcassets in Resources */,
