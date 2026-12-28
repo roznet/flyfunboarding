@@ -47,7 +47,7 @@ This is the Python/FastAPI implementation of the Fly Fun Boarding server, migrat
 6. **Access the API**:
    - API: http://localhost:8000
    - Health check: http://localhost:8000/health
-   - OpenAPI docs: http://localhost:8000/docs
+   - OpenAPI docs: http://localhost:8000/docs (only with `DEBUG=true`)
 
 ## Project Structure
 

@@ -4,16 +4,17 @@ API schemas for Flight endpoints.
 from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel, Field
-from app.schemas.airport import AirportSchema
+from app.schemas.airport import AirportInput, AirportSchema
+from app.core.limits import SHORT_TEXT, TEXT
 from app.schemas.aircraft import AircraftResponse
 
 
 class FlightCreate(BaseModel):
     """Schema for creating/updating a flight."""
-    origin: AirportSchema
-    destination: AirportSchema
-    gate: str
-    flight_number: str = Field(..., alias="flightNumber")
+    origin: AirportInput
+    destination: AirportInput
+    gate: str = Field(..., max_length=TEXT)
+    flight_number: str = Field(..., alias="flightNumber", max_length=SHORT_TEXT)
     scheduled_departure_date: datetime = Field(..., alias="scheduledDepartureDate")
     # Note: aircraft is not in the request body - it comes from the path parameter
 

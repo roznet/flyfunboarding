@@ -4,7 +4,7 @@ Boarding Pass API router.
 Matches PHP BoardingPassController endpoints.
 """
 from fastapi import APIRouter, HTTPException, Query, status, Response
-from fastapi.responses import StreamingResponse
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 import io
 
@@ -156,7 +156,7 @@ async def get_boarding_pass(
         )
         
         try:
-            pkpass_bytes = boarding_pass_service.create_pass()
+            pkpass_bytes = await run_in_threadpool(boarding_pass_service.create_pass)
             
             return Response(
                 content=pkpass_bytes,
@@ -165,10 +165,10 @@ async def get_boarding_pass(
                     "Content-Disposition": 'attachment; filename="boardingpass.pkpass"'
                 }
             )
-        except Exception as e:
+        except Exception:  # logged by create_pass
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to generate boarding pass: {str(e)}"
+                detail="Failed to generate boarding pass"
             )
 
 
@@ -361,7 +361,7 @@ async def get_public_boarding_pass(
         )
         
         try:
-            pkpass_bytes = boarding_pass_service.create_pass()
+            pkpass_bytes = await run_in_threadpool(boarding_pass_service.create_pass)
             
             return Response(
                 content=pkpass_bytes,
@@ -370,9 +370,9 @@ async def get_public_boarding_pass(
                     "Content-Disposition": 'attachment; filename="boardingpass.pkpass"'
                 }
             )
-        except Exception as e:
+        except Exception:  # logged by create_pass
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to generate boarding pass: {str(e)}"
+                detail="Failed to generate boarding pass"
             )
 

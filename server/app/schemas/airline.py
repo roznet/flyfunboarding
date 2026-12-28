@@ -3,6 +3,7 @@ Airline API request/response schemas.
 """
 from typing import Optional
 from pydantic import Field, model_validator
+from app.core.limits import TEXT
 from app.models.base import BaseJsonModel
 from app.services.signature_service import KEY_NAME_MAX_LENGTH, KEY_NAME_PATTERN
 
@@ -32,7 +33,7 @@ class AirlineCreate(BaseJsonModel):
         pattern=KEY_NAME_PATTERN,
         max_length=KEY_NAME_MAX_LENGTH,
     )
-    airline_name: Optional[str] = Field(None, description="Airline name")
+    airline_name: Optional[str] = Field(None, description="Airline name", max_length=TEXT)
 
     @model_validator(mode="after")
     def _check_credentials(self):
@@ -47,7 +48,7 @@ class AirlineCreate(BaseJsonModel):
 class AirlineUpdate(BaseJsonModel):
     """Request schema for renaming an airline."""
 
-    airline_name: str = Field(..., description="Airline name")
+    airline_name: str = Field(..., description="Airline name", max_length=TEXT)
 
 
 class AirlineResponse(BaseJsonModel):

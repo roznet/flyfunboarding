@@ -8,9 +8,17 @@ from typing import AsyncGenerator
 
 from httpx import AsyncClient, ASGITransport
 
+from app.core import limits
 from app.database.connection import engine
 from app.database.tables import airline_tokens
 from app.main import app, API
+
+
+@pytest.fixture(autouse=True)
+def no_leftover_rate_limits():
+    """All tests call from the same address."""
+    limits.new_unverified_airlines._events.clear()
+    limits.new_verified_airlines._events.clear()
 
 
 @pytest.fixture(scope="session")
