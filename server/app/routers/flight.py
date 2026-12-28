@@ -4,7 +4,7 @@ Flight API router.
 Matches PHP FlightController endpoints.
 """
 from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import JSON, cast, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.mysql import insert as mysql_insert
 import uuid
@@ -128,6 +128,61 @@ async def plan_flight(
     flight_json["flight_identifier"] = flight_dict["flight_identifier"]
     flight_json["aircraft_id"] = flight_dict["aircraft_id"]
     flight = Flight.model_validate(flight_json)
+    return flight.to_json()
+
+
+@router.post("/amend/{flight_identifier}", response_model=FlightResponse, status_code=status.HTTP_200_OK)
+async def amend_flight(
+    flight_identifier: str,
+    flight_data: FlightCreate,
+    airline: CurrentAirline,
+    db: DbSession,
+):
+    """
+    Change a flight. Its aircraft can't change: as in PHP, the one in the request is ignored.
+
+    Matches PHP: POST /v1/airline/{airline_identifier}/flight/amend/{flight_identifier}
+    """
+    result = await db.execute(
+        select(flights.c.flight_id, flights.c.aircraft_id, flights.c.json_data).where(
+            flights.c.flight_identifier == flight_identifier,
+            flights.c.airline_id == airline.airline_id,
+        )
+    )
+    row = result.fetchone()
+    if not row:
+        raise NotFoundError("Flight", flight_identifier)
+
+    json_data = {
+        "origin": flight_data.origin.model_dump(by_alias=True),
+        "destination": flight_data.destination.model_dump(by_alias=True),
+        "gate": flight_data.gate,
+        "flightNumber": flight_data.flight_number,
+        "aircraft": row.json_data["aircraft"],
+        "scheduledDepartureDate": flight_data.scheduled_departure_date.isoformat(),
+    }
+    flight = Flight.model_validate(
+        {
+            **json_data,
+            "flight_id": row.flight_id,
+            "flight_identifier": flight_identifier,
+            "aircraft_id": row.aircraft_id,
+        }
+    )
+
+    await db.execute(
+        update(flights).where(flights.c.flight_id == row.flight_id).values(json_data=json_data)
+    )
+    # Tickets have a copy of their flight, which is what boarding passes show
+    # (PHP replaced it with the current flight on every read)
+    await db.execute(
+        update(tickets)
+        .where(tickets.c.flight_id == row.flight_id, tickets.c.airline_id == airline.airline_id)
+        .values(
+            json_data=func.json_set(tickets.c.json_data, "$.flight", cast(flight.to_json(), JSON))
+        )
+    )
+    await db.commit()
     return flight.to_json()
 
 

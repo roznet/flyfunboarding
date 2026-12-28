@@ -136,6 +136,8 @@ All API routes use `settings.api_prefix` (default `/api/v1`):
 | DELETE | `airline/{id}/token` | Airline | Sign out (revoke this token) |
 | POST | `aircraft/create` | Airline | Create/update aircraft |
 | POST | `passenger/create` | Airline | Create/update passenger |
+| DELETE | `aircraft/{aircraft_id}` | Airline | Delete aircraft, its flights and their tickets |
+| POST | `flight/amend/{flight_id}` | Airline | Change a flight, also in its tickets |
 | POST | `flight/plan/{aircraft_id}` | Airline | Plan a flight |
 | POST | `ticket/issue/{flight_id}/{passenger_id}` | Airline | Issue ticket |
 | POST | `ticket/verify` | Airline | Verify ticket signature |

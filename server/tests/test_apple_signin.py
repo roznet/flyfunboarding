@@ -222,3 +222,9 @@ def test_delete_keys_stays_inside_keys_path(tmp_path):
     outside.write_text("x")
     SignatureService.delete_keys("../outside")
     assert outside.exists()
+
+
+async def test_new_airline_without_a_name_gets_the_default(client, api, apple_id):
+    assert (await sign_in(client, api, apple_id))["airline_name"] == "My Airline"
+    await sign_in(client, api, apple_id, airline_name="Mine")
+    assert (await sign_in(client, api, apple_id))["airline_name"] == "Mine"

@@ -189,3 +189,22 @@ async def list_aircraft_flights(
     
     return [flight.to_json() for flight in flights_list]
 
+
+@router.delete("/{aircraft_identifier}", status_code=status.HTTP_200_OK)
+async def delete_aircraft(
+    aircraft_identifier: str,
+    airline: CurrentAirline,
+    db: DbSession,
+):
+    """
+    Delete an aircraft, with its flights and their tickets (database cascade).
+
+    Matches PHP: DELETE /v1/airline/{airline_identifier}/aircraft/{aircraft_identifier}
+    """
+    from app.database.repository import AircraftRepository
+
+    repo = AircraftRepository(aircrafts, Aircraft)
+    if not await repo.delete_by_identifier(aircraft_identifier, airline.airline_id, db):
+        raise NotFoundError("Aircraft", aircraft_identifier)
+
+    return {"status": 1, "aircraft_identifier": aircraft_identifier}
