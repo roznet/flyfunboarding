@@ -7,10 +7,15 @@ Matches PHP Airport class behavior.
 from typing import Optional
 from pathlib import Path
 import logging
+import re
 
 from app.config import settings
 
 logger = logging.getLogger(__name__)
+
+# euro_aip puts the code in its SQL as is (all its lookups do), so only let through what an
+# airport ident can be: EGLL, K1G4, US-0001...
+IDENT_PATTERN = re.compile(r"[A-Z0-9-]{1,10}")
 
 
 class AirportService:
@@ -68,14 +73,16 @@ class AirportService:
         Returns:
             Dictionary with airport information, or None if not found
         """
+        # Normalize ICAO to uppercase
+        icao = icao.upper()
+        if not IDENT_PATTERN.fullmatch(icao):
+            return None
+        
         source = cls._get_source()
         if source is None:
             return None
         
         try:
-            # Normalize ICAO to uppercase
-            icao = icao.upper()
-            
             # Query airport by ICAO using DatabaseSource
             airports = source.get_airports(where=f"ident = '{icao}'")
             
@@ -173,41 +180,3 @@ class AirportService:
             'latitude': float(info['latitude_deg']),
             'longitude': float(info['longitude_deg'])
         }
-    
-    @classmethod
-    def list_airports_by_country(cls, country_code: str) -> list[dict]:
-        """
-        List airports by country code.
-        
-        Args:
-            country_code: ISO country code (e.g., 'FR', 'GB')
-            
-        Returns:
-            List of airport dictionaries
-        """
-        source = cls._get_source()
-        if source is None:
-            return []
-        
-        try:
-            # Query airports by country using DatabaseSource
-            airports = source.get_airports(where=f"iso_country = '{country_code}'")
-            
-            result = []
-            for airport in airports:
-                result.append({
-                    'ident': airport.ident,
-                    'name': airport.name,
-                    'municipality': airport.municipality,
-                    'iso_country': airport.iso_country,
-                    'latitude_deg': airport.latitude_deg,
-                    'longitude_deg': airport.longitude_deg,
-                    'elevation_ft': airport.elevation_ft,
-                    'iata_code': airport.iata_code,
-                    'type': airport.type,
-                })
-            return result
-        except Exception as e:
-            logger.error(f"Error listing airports for country {country_code}: {e}")
-            return []
-
