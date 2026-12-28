@@ -84,8 +84,8 @@ class AirlineViewModel : ObservableObject {
                     self.retrieveSettings()
                 }
             }else{
+                // Could just be offline. If the session is over, RemoteService signs out.
                 Logger.net.error("Failed to retrieved current Airline")
-                Settings.shared.currentAirline = nil
             }
         }
     }
@@ -118,7 +118,7 @@ class AirlineViewModel : ObservableObject {
     }
     
     func updateAirline(){
-        RemoteService.shared.registerAirline(airline: airline) {
+        RemoteService.shared.renameCurrentAirline(name: self.airline.airlineName) {
             found in
             if let found = found {
                 DispatchQueue.main.async {

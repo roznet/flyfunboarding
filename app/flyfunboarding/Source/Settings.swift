@@ -48,6 +48,7 @@ struct Settings {
         case last_airports_ident = "last_airports_ident"
         case last_aircraft_ident = "last_aircraft_ident"
         case airline_settings = "airline_settings"
+        case access_token = "access_token"
         
     }
   
@@ -77,12 +78,19 @@ struct Settings {
     @CodableSecureStorage(key: Key.airline_identifier, service: Self.service)
     var airlineIdentifier : String?
     
+    /// Issued by the server at sign in, sent with every request
+    @CodableSecureStorage(key: Key.access_token, service: Self.service)
+    private(set) var accessToken : String?
+    
     @CodableStorage(key: Key.airline_settings, defaultValue: nil)
     var currentAirlineSettings : Airline.Settings?
         
+    /// The signed in airline: nil without an access token, for example after updating from
+    /// a version that didn't have one
     var currentAirline : Airline? {
         get {
             guard
+                self.accessToken != nil,
                 let airlineIdentifier = self.airlineIdentifier,
                 let identifier = self.userIdentifier,
                 self.airlineId > 0
@@ -95,7 +103,7 @@ struct Settings {
             if let airline = newValue {
                 if airline.validAirline {
                     if self.userIdentifier != airline.appleIdentifier {
-                        Logger.app.info("changing airline, resetting publicKey for \(airline.appleIdentifier)")
+                        Logger.app.info("changing airline, resetting publicKey")
                         self.airlinePublicKey = ""
                     }
                     self.userIdentifier = airline.appleIdentifier
@@ -104,6 +112,7 @@ struct Settings {
                     self.airlineIdentifier = airline.airlineIdentifier
                 }
             }else if newValue == nil {
+                self.accessToken = nil
                 self.userIdentifier = nil
                 self.airlineId = -1
                 self.airlineName = "My Airline"
@@ -113,6 +122,28 @@ struct Settings {
             NotificationCenter.default.post(name: .signinStatusChanged, object: self)
         }
     }
+    
+    /// Start a session with what the server returned at sign in.
+    mutating func signedIn(session : Airline.Session) {
+        // Delete before writing: the pinned RZUtils silently ignores writing over an
+        // existing keychain value (fixed in rzutils 26465b7), which would keep the old one
+        self.accessToken = nil
+        self.accessToken = session.token
+        if self.userIdentifier != session.airline.appleIdentifier {
+            self.userIdentifier = nil
+            self.airlineIdentifier = nil
+            self.airlinePublicKey = ""
+        }
+        self.currentAirline = session.airline
+    }
+    
+    /// The server doesn't accept our access token any more: ask to sign in again, but
+    /// remember the airline's name so that signing in doesn't reset it.
+    mutating func sessionExpired() {
+        self.accessToken = nil
+        NotificationCenter.default.post(name: .signinStatusChanged, object: self)
+    }
+    
     mutating func notice(lastAirportIdent : String) {
         let list = self.lastAirportsIdent
         if let last = list.last {

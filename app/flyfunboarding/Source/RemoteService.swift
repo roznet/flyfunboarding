@@ -28,9 +28,9 @@ import Foundation
 import RZUtilsSwift
 import OSLog
 
-extension Airline {
-    var authorizationBearer : String {
-        return "Bearer \(self.appleIdentifier)"
+extension Settings {
+    var authorizationBearer : String? {
+        return self.accessToken.map { "Bearer \($0)" }
     }
 }
 
@@ -93,8 +93,8 @@ class RemoteService {
             request.httpMethod = "POST"
             request.httpBody = data
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            if let airline = airline {
-                request.setValue(airline.authorizationBearer, forHTTPHeaderField: "Authorization")
+            if airline != nil {
+                request.setValue(Settings.shared.authorizationBearer, forHTTPHeaderField: "Authorization")
             }
             return request
         }catch{
@@ -103,7 +103,21 @@ class RemoteService {
         return nil
     }
    
-    private func validateResponse(data : Data?, response: URLResponse?, error : Error?) -> Bool {
+    /// True if the response says that our access token or our airline is gone, as opposed to
+    /// a network problem or a response to a request sent before the last sign in.
+    static func isSessionExpired(status: Int, request: URLRequest, bearer: String?, airlineIdentifier: String?) -> Bool {
+        guard let bearer = bearer,
+              request.value(forHTTPHeaderField: "Authorization") == bearer
+        else { return false }
+        
+        if status == 401 {
+            return true
+        }
+        // the airline itself, not one of its objects
+        return status == 404 && request.httpMethod == "GET" && request.url?.lastPathComponent == airlineIdentifier
+    }
+    
+    private func validateResponse(request: URLRequest, data : Data?, response: URLResponse?, error : Error?) -> Bool {
         guard let httpResponse = response as? HTTPURLResponse
         else {
             Logger.net.error("Failed with error \(String(describing: error))")
@@ -115,6 +129,13 @@ class RemoteService {
                 Logger.net.error( "Failed with status \(httpResponse.statusCode) and message \(message)")
             }else{
                 Logger.net.error( "Failed with status \(httpResponse.statusCode)")
+            }
+            if Self.isSessionExpired(status: httpResponse.statusCode,
+                                     request: request,
+                                     bearer: Settings.shared.authorizationBearer,
+                                     airlineIdentifier: Settings.shared.airlineIdentifier) {
+                Logger.net.error("Session expired, need to sign in again")
+                Settings.shared.sessionExpired()
             }
             return false
         }
@@ -134,7 +155,7 @@ class RemoteService {
         
         URLSession.shared.dataTask(with: request){
             data, response, error in
-            guard self.validateResponse(data: data, response: response, error: error)
+            guard self.validateResponse(request: request, data: data, response: response, error: error)
             else {
                 completion(nil)
                 return
@@ -146,24 +167,21 @@ class RemoteService {
                 Logger.net.info("registered successful \(point.shortenedPoint)")
                 completion(retrieved)
             }catch{
-                Logger.net.error("Failed to decode \(point) with error: \(error)")
-                if let str = String(data: data, encoding: .utf8) {
-                    Logger.net.info("Data: \(str)")
-                }
+                Logger.net.error("Failed to decode \(point.shortenedPoint) with error: \(error)")
                 completion(nil)
             }
         }.resume()
     }
     private func retrieveObject<Type : Decodable>(point: String, completion: @escaping (Type?) -> Void) {
-        guard let airline = Settings.shared.currentAirline,
+        guard Settings.shared.currentAirline != nil,
               let url = self.url(point: point)
         else { completion(nil); return }
         
         var request = URLRequest(url: url)
-        request.setValue(airline.authorizationBearer, forHTTPHeaderField: "Authorization")
+        request.setValue(Settings.shared.authorizationBearer, forHTTPHeaderField: "Authorization")
         URLSession.shared.dataTask(with: request){
             data, response, error in
-            guard self.validateResponse(data: data, response: response, error: error)
+            guard self.validateResponse(request: request, data: data, response: response, error: error)
             else {
                 completion(nil)
                 return
@@ -175,27 +193,24 @@ class RemoteService {
                 Logger.net.info("retrieved successful \(point.shortenedPoint)")
                 completion(retrieved)
             }catch{
-                Logger.net.error("Failed to decode \(point) with error: \(error)")
-                if let str = String(data: data, encoding: .utf8) {
-                    Logger.net.info("Data: \(str)")
-                }
+                Logger.net.error("Failed to decode \(point.shortenedPoint) with error: \(error)")
                 completion(nil)
             }
         }.resume()
     }
 
     private func deleteObject(point : String, completion: @escaping (Bool) -> Void) {
-        guard let airline = Settings.shared.currentAirline,
+        guard Settings.shared.currentAirline != nil,
               let url = self.url(point: point)
         else { completion(false); return }
 
         var request = URLRequest(url: url)
         request.httpMethod = "DELETE"
-        request.setValue(airline.authorizationBearer, forHTTPHeaderField: "Authorization")
-        Logger.net.info("Delete \(url)")
+        request.setValue(Settings.shared.authorizationBearer, forHTTPHeaderField: "Authorization")
+        Logger.net.info("Delete \(point.shortenedPoint)")
         URLSession.shared.dataTask(with: request) {
             data, response, error in
-            guard self.validateResponse(data: data, response: response, error: error)
+            guard self.validateResponse(request: request, data: data, response: response, error: error)
             else {
                 completion(false)
                 return
@@ -209,19 +224,35 @@ class RemoteService {
 
     
     //MARK: - Airline
-    func registerAirline(airline : Airline, completion : @escaping (Airline?) -> Void) {
-        self.registerObject(point: "airline/create", object: airline, requireAirline: false) { (airline : Airline?) in
-            if let airline = airline, let airlineId = airline.airlineId {
-                Logger.net.info("register airline with \(airlineId) for \(airline.appleIdentifier)")
-                Settings.shared.currentAirline = airline
+    /// Create the airline of the Apple user, or get it back if it already exists.
+    func signIn(identityToken: String, nonce: AppleSignInNonce, airlineName: String?, completion : @escaping (Airline?) -> Void) {
+        let signIn = Airline.SignIn(identityToken: identityToken, nonce: nonce.raw, airlineName: airlineName)
+        self.registerObject(point: "airline/create", object: signIn, requireAirline: false) { (session : Airline.Session?) in
+            if let session = session, session.airline.validAirline {
+                Logger.net.info("Signed in")
+                Settings.shared.signedIn(session: session)
+                completion(session.airline)
             }else{
-                Logger.net.info("Failed to register")
-                Settings.shared.currentAirline = nil
+                Logger.net.error("Failed to sign in")
+                completion(nil)
+            }
+        }
+    }
+    func renameCurrentAirline(name: String, completion : @escaping (Airline?) -> Void) {
+        guard let airlineIdentifier = Settings.shared.currentAirline?.airlineIdentifier
+        else { completion(nil); return }
+        self.registerObject(point: "airline/\(airlineIdentifier)", object: Airline.Rename(airlineName: name)) { (airline : Airline?) in
+            if let airline = airline {
+                Settings.shared.currentAirline = airline
             }
             completion(airline)
         }
     }
+    /// Signs out here whatever happens, and asks the server to revoke this device's token.
     func signOut() {
+        if let airlineIdentifier = Settings.shared.currentAirline?.airlineIdentifier {
+            self.deleteObject(point: "airline/\(airlineIdentifier)/token") { _ in }
+        }
         Settings.shared.currentAirline = nil
     }
     func retrieveCurrentAirline(completion : @escaping (Airline?) -> Void) {

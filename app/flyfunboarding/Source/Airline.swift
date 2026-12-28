@@ -63,6 +63,58 @@ struct Airline: Codable{
         return Airline(airlineName: newName, appleIdentifier: self.appleIdentifier, airlineId: self.airlineId, airlineIdentifier: self.airlineIdentifier)
     }
     
+    /// Body of airline/create
+    struct SignIn : Codable {
+        let identityToken : String
+        let nonce : String
+        /// nil keeps the name the airline already has
+        let airlineName : String?
+        
+        enum CodingKeys: String, CodingKey {
+            case identityToken = "identity_token"
+            case nonce
+            case airlineName = "airline_name"
+        }
+    }
+    
+    /// Name to send at sign in: only one that the user typed. The one suggested may be our
+    /// default, or out of date, and would replace the airline's real name.
+    static func nameToSend(typed: String, suggested: String) -> String? {
+        return typed == suggested ? nil : typed
+    }
+    
+    /// Response of airline/create: the airline's fields and the access token
+    struct Session : Codable {
+        let airline : Airline
+        let token : String
+        
+        enum CodingKeys: String, CodingKey {
+            case token
+        }
+        init(airline: Airline, token: String) {
+            self.airline = airline
+            self.token = token
+        }
+        init(from decoder: Decoder) throws {
+            self.airline = try Airline(from: decoder)
+            self.token = try decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .token)
+        }
+        func encode(to encoder: Encoder) throws {
+            try self.airline.encode(to: encoder)
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(self.token, forKey: .token)
+        }
+    }
+    
+    /// Body of the rename request
+    struct Rename : Codable {
+        let airlineName : String
+        
+        enum CodingKeys: String, CodingKey {
+            case airlineName = "airline_name"
+        }
+    }
+    
     struct Keys : Codable {
         let baseName : String
         let publicKey : String

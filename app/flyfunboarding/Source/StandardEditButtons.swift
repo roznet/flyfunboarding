@@ -38,13 +38,15 @@ struct StandardEditButtons: View {
     private var deleteName : String
     private var submitString : String
     private var mode : Mode
+    private var deleteMessage : String?
     
     private var submitAction : () -> Void
     private var deleteAction : () -> Void
     
-    init(mode: Mode, submit: String, delete: String, submitAction: @escaping () -> Void, deleteAction: @escaping () -> Void){
+    init(mode: Mode, submit: String, delete: String, deleteMessage: String? = nil, submitAction: @escaping () -> Void, deleteAction: @escaping () -> Void){
         self.mode = mode
         self.deleteName = delete
+        self.deleteMessage = deleteMessage
         self.submitString = submit
         self.submitAction = submitAction
         self.deleteAction = deleteAction
@@ -61,6 +63,10 @@ struct StandardEditButtons: View {
                 .confirmationDialog("Are you sure?", isPresented: $isPresentingConfirm){
                     Button(deleteName, role: .destructive) {
                         deleteAction()
+                    }
+                } message: {
+                    if let deleteMessage = deleteMessage {
+                        Text(deleteMessage)
                     }
                 }
             }

@@ -64,6 +64,8 @@ POST airline/create
 -> airline fields + "token": "ffb_..."        // shown once: keep it in the Keychain
 ```
 
+App side: `InitialSigninView` gets the identity token, `RemoteService.signIn` sends it, and `Settings.signedIn(session:)` stores the token. `Settings.currentAirline` is nil without a token, so users updating from an older version sign in once more. A 401, or a 404 on the airline itself, ends the session (`RemoteService.isSessionExpired`); being offline doesn't.
+
 Status codes: 401 invalid identity token, 403 app too old for this airline, 503 Apple unreachable.
 
 **Legacy** (app versions up to 3.0): the token is the `apple_identifier` itself, also sent alone to `airline/create`. It stops working for an airline at its first verified sign-in, and for all after `LEGACY_AUTH_UNTIL`. See `server/AUTH_EXPLANATION.md`.
@@ -279,3 +281,13 @@ QR codes on boarding passes contain a signed ticket payload:
 ```
 
 Verification via `POST ticket/verify` checks both the hash (using shared SECRET) and RSA signature (using stored public key).
+
+## Checking the Contract
+
+`serverContractTests` (app tests) makes every call of `RemoteService` to a local server. Skipped unless asked for:
+
+1. Point `flyfun_base_url_simulator` in `secrets.json` to the local server, e.g. `https://localhost.ro-z.me:8443`.
+2. In `server/`: `uvicorn app.main:app --port 8443 --ssl-certfile ... --ssl-keyfile ...`
+3. `TEST_RUNNER_FFB_CONTRACT=1 xcodebuild test -project flyfunboarding.xcodeproj -scheme flyfunboarding -destination 'platform=iOS Simulator,name=...'`
+
+It creates an airline with the legacy sign-in and deletes it at the end, so `LEGACY_AUTH_UNTIL` must be empty or in the future on that server.
