@@ -109,7 +109,8 @@ struct InitialSigninView: View {
             Settings.shared.userFullName = fullName
         }
         self.signInFailed = false
-        RemoteService.shared.signIn(identityToken: identityToken, nonce: self.nonce, airlineName: self.airlineName){
+        let name = Airline.nameToSend(typed: self.airlineName, suggested: Settings.shared.airlineName)
+        RemoteService.shared.signIn(identityToken: identityToken, nonce: self.nonce, airlineName: name){
             airline in
             DispatchQueue.main.async {
                 // success: Settings notifies AccountModel, which shows the airline

@@ -67,13 +67,20 @@ struct Airline: Codable{
     struct SignIn : Codable {
         let identityToken : String
         let nonce : String
-        let airlineName : String
+        /// nil keeps the name the airline already has
+        let airlineName : String?
         
         enum CodingKeys: String, CodingKey {
             case identityToken = "identity_token"
             case nonce
             case airlineName = "airline_name"
         }
+    }
+    
+    /// Name to send at sign in: only one that the user typed. The one suggested may be our
+    /// default, or out of date, and would replace the airline's real name.
+    static func nameToSend(typed: String, suggested: String) -> String? {
+        return typed == suggested ? nil : typed
     }
     
     /// Response of airline/create: the airline's fields and the access token

@@ -225,7 +225,7 @@ class RemoteService {
     
     //MARK: - Airline
     /// Create the airline of the Apple user, or get it back if it already exists.
-    func signIn(identityToken: String, nonce: AppleSignInNonce, airlineName: String, completion : @escaping (Airline?) -> Void) {
+    func signIn(identityToken: String, nonce: AppleSignInNonce, airlineName: String?, completion : @escaping (Airline?) -> Void) {
         let signIn = Airline.SignIn(identityToken: identityToken, nonce: nonce.raw, airlineName: airlineName)
         self.registerObject(point: "airline/create", object: signIn, requireAirline: false) { (session : Airline.Session?) in
             if let session = session, session.airline.validAirline {

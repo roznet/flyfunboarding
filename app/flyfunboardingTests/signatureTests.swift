@@ -100,6 +100,12 @@ final class signInTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode([String:String].self, from: body),
                        ["identity_token": "a.b.c", "nonce": "raw", "airline_name": "Test"])
         
+        // name not typed: not sent, so the airline keeps its own
+        XCTAssertNil(Airline.nameToSend(typed: "My Airline", suggested: "My Airline"))
+        XCTAssertEqual(Airline.nameToSend(typed: "Mine", suggested: "My Airline"), "Mine")
+        let unnamed = try RemoteService.encoder.encode(Airline.SignIn(identityToken: "a.b.c", nonce: "raw", airlineName: nil))
+        XCTAssertEqual(try JSONDecoder().decode([String:String].self, from: unnamed), ["identity_token": "a.b.c", "nonce": "raw"])
+        
         let response = """
         {"airline_id": 12, "airline_identifier": "abcdef", "apple_identifier": "\(identifier)", "airline_name": "Test", "token": "ffb_x"}
         """
