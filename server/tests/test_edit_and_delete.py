@@ -178,3 +178,49 @@ async def test_passengers_without_contact_stay_separate(airline):
     for name in ("Same", "Same"):
         await airline.post("/passenger/create", {"formattedName": name, "apple_identifier": ""})
     assert await names(airline) == ["P", "Same", "Same"]
+
+
+async def test_ticket_has_the_identifiers_the_app_needs_to_edit_it(airline):
+    """The app edits a ticket by issuing it again, with the identifiers found inside it."""
+    flight_id = airline.flight["flight_identifier"]
+    passenger_id = airline.passenger["passenger_identifier"]
+    listed = [
+        (await airline.call("GET", path)).json()[0]
+        for path in ("/ticket/list", f"/flight/{flight_id}/tickets", f"/passenger/{passenger_id}/tickets")
+    ]
+    for ticket in [airline.ticket, await the_ticket(airline), *listed]:
+        assert ticket["flight"]["flight_identifier"] == flight_id
+        assert ticket["flight"]["flight_id"] == airline.flight["flight_id"]
+        assert ticket["flight"]["aircraft"]["aircraft_identifier"] == airline.aircraft["aircraft_identifier"]
+        assert ticket["passenger"]["passenger_identifier"] == passenger_id
+
+    again = await airline.post(
+        f"/ticket/issue/{flight_id}/{passenger_id}", {**listed[0], "seatNumber": "3C"}
+    )
+    assert again["ticket_identifier"] == airline.ticket["ticket_identifier"]
+    assert (await the_ticket(airline))["seatNumber"] == "3C"
+
+
+async def test_custom_label_can_be_empty(airline, client, api):
+    path = f"/ticket/issue/{airline.flight['flight_identifier']}/{airline.passenger['passenger_identifier']}"
+    assert (await airline.post(path, {"seatNumber": "1A", "customLabelValue": ""}))["customLabelValue"] == ""
+    ticket_id = airline.ticket["ticket_identifier"]
+    boarding_pass = (await client.get(f"{api}/boardingpass/{ticket_id}/debug")).json()
+    assert "custom-label" not in str(boarding_pass)
+    # not sent at all: the default
+    assert (await airline.post(path, {"seatNumber": "1A"}))["customLabelValue"] == "1"
+
+
+async def test_counts(airline, other):
+    """Each list counts its own flights or tickets."""
+    async def counts(what):
+        rows = (await airline.call("GET", f"/{what}/list")).json()
+        return [(r["stats"][0]["table"], r["stats"][0]["count"]) for r in rows]
+
+    await airline.post("/aircraft/create", {"registration": "UNUSED", "type": "X"})
+    await airline.post("/passenger/create", {"formattedName": "Unused", "apple_identifier": ""})
+    empty = await airline.post(f"/flight/plan/{airline.aircraft['aircraft_identifier']}", FLIGHT)
+    assert empty["flight_identifier"]
+    assert await counts("aircraft") == [("Flights", 2), ("Flights", 0)]
+    assert await counts("passenger") == [("Tickets", 1), ("Tickets", 0)]
+    assert await counts("flight") == [("Tickets", 1), ("Tickets", 0)]

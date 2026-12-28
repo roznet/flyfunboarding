@@ -141,7 +141,8 @@ class BaseRepository(Generic[T]):
                 sql_func.max(join_table.c.modified).label(last_alias),
             ])
             joins.append(
-                (join_table, table_ref.c[self._id_column] == join_table.c[join_id])
+                # the other table's link to this one: Passengers.passenger_id = Tickets.passenger_id
+                (join_table, table_ref.c[self._id_column] == join_table.c[self._id_column])
             )
 
         query = select(*select_cols).select_from(table_ref)

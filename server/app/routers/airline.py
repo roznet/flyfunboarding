@@ -203,15 +203,13 @@ async def get_airline_keys(
     db: DbSession,
 ):
     """
-    Get airline's public keys.
+    Get airline's public key.
 
     Matches PHP: GET /v1/airline/{airline_identifier}/keys
-    Returns array of public key objects.
+    Returns an object with 'baseName' and 'publicKey'.
     """
     # Get apple_identifier from airline data
-    apple_identifier = airline.airline_data.get("apple_identifier")
-    if not apple_identifier:
-        return []
+    apple_identifier = airline.airline_data.get("apple_identifier") or ""
     
     # Retrieve or create signature service for this airline
     try:
@@ -222,11 +220,7 @@ async def get_airline_keys(
             detail="Invalid Airline",
         )
     
-    # Export public keys (returns dict with 'baseName' and 'publicKey')
-    public_keys = signer.export_public_keys()
-    
-    # Return as array (matching PHP structure)
-    return [public_keys]
+    return signer.export_public_keys()
 
 
 @router.delete("/{airline_identifier}", status_code=status.HTTP_200_OK)
