@@ -153,7 +153,7 @@ Builds Apple Wallet PKPass files. Assembles pass.json with header/primary/second
 RSA key management per airline. Creates/loads key pairs from `KEYS_PATH/{base_name}.pem/.pub` (private key mode 600). `base_name` is the caller-supplied `apple_identifier`, so `airline/create` and the service both refuse anything that isn't a plain file name (`KEY_NAME_PATTERN`). Produces signature digests combining SHA256 hash (using SECRET) and optional RSA signature for ticket verification.
 
 ### AirportService
-Singleton wrapping `euro_aip.sources.DatabaseSource` for airport lookups by ICAO code. Returns name, location, timezone, country, links.
+Airport lookups by ident in `app/data/airports.db`: name, city, country, location, IATA code. The file is an extract of the table the app ships (`scripts/build_airports_db.py`), because users pick airports from that one. Not `euro_aip`: its database only covers Europe, and it adds about 75 packages.
 
 ## Core (`app/core/`)
 

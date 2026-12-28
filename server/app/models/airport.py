@@ -72,7 +72,7 @@ class Airport(BaseJsonModel):
         
         if len(name) < maxlen:
             return name
-        elif len(city) < maxlen:
+        elif city and len(city) < maxlen:
             return city
         return name
 
