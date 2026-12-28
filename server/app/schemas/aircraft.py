@@ -9,6 +9,7 @@ class AircraftCreate(BaseModel):
     """Schema for creating/updating an aircraft."""
     registration: str = Field(..., description="Aircraft registration")
     type: str = Field(..., description="Aircraft type")
+    aircraft_identifier: Optional[str] = Field(None, description="Set to edit that aircraft")
 
 
 class AircraftResponse(BaseModel):

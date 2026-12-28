@@ -134,8 +134,8 @@ All API routes use `settings.api_prefix` (default `/api/v1`):
 | POST | `airline/create` | Apple identity token | Sign in: create the airline, get an access token |
 | POST | `airline/{id}` | Airline | Rename airline |
 | DELETE | `airline/{id}/token` | Airline | Sign out (revoke this token) |
-| POST | `aircraft/create` | Airline | Create/update aircraft |
-| POST | `passenger/create` | Airline | Create/update passenger |
+| POST | `aircraft/create` | Airline | Create aircraft, or edit the one with the `aircraft_identifier` sent |
+| POST | `passenger/create` | Airline | Create passenger, or edit the one with the `passenger_identifier` or (contact) `apple_identifier` sent |
 | DELETE | `aircraft/{aircraft_id}` | Airline | Delete aircraft, its flights and their tickets |
 | POST | `flight/amend/{flight_id}` | Airline | Change a flight, also in its tickets |
 | POST | `flight/plan/{aircraft_id}` | Airline | Plan a flight |
@@ -169,5 +169,5 @@ Language detection: query param → Accept-Language → default `en`. Supports e
 2. **Exclude defaults** — `to_json()` omits fields matching defaults, matching PHP `JsonHelper`.
 3. **camelCase aliases** — Python uses `snake_case`, JSON uses `camelCase` via Pydantic aliases.
 4. **Naive datetime handling** — MySQL stores naive datetimes; code appends `+00:00` for ISO 8601 compliance (iOS requires timezone in ISO 8601).
-5. **Embedded objects** — Tickets embed full passenger + flight objects in `json_data` (denormalized for fast reads).
+5. **Embedded objects** — Tickets embed full passenger + flight objects in `json_data`, and flights their aircraft (denormalized for fast reads). So every edit must also update the copies, as `flight/amend`, `aircraft/create` and `passenger/create` do.
 6. **P12 extraction** — If cert is `.p12`, extracts PEM cert and key at runtime using `cryptography` library.
