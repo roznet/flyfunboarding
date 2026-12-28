@@ -68,7 +68,6 @@ struct Ticket : Codable, Identifiable, Hashable, Equatable {
             let baseUrl = Secrets.shared.flyfunApiUrl
             let point = "boardingPass/\(identifier)"
             if let url = URL(string: point, relativeTo: baseUrl ) {
-                Logger.app.info("Sharing \(url.absoluteURL)")
                 return url.absoluteURL
             }
         }
@@ -80,7 +79,6 @@ struct Ticket : Codable, Identifiable, Hashable, Equatable {
             let baseUrl = Secrets.shared.flyfunPagesUrl
             let point = "yourBoardingPass/\(identifier)"
             if let url = URL(string: point, relativeTo: baseUrl) {
-                Logger.app.info("Sharing \(url.absoluteURL)")
                 return url.absoluteURL
             }
         }

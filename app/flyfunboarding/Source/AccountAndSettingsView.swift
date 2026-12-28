@@ -134,7 +134,7 @@ struct AccountAndSettingsView: View {
     }
     
     func signOut() {
-        Settings.shared.currentAirline = nil
+        RemoteService.shared.signOut()
     }
     func update() {
         Logger.ui.info("Update name")

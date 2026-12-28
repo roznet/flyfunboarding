@@ -46,7 +46,7 @@ struct ScanTicketView: View {
         scannedString = string
         if
            let data = string.data(using: .utf8) {
-            Logger.ui.info("Scanned \(string)")
+            Logger.ui.info("Scanned a code")
             if let signature = try? JSONDecoder().decode(Ticket.Signature.self, from: data) {
                 RemoteService.shared.verifyTicket(signature: signature) {
                     ticket in

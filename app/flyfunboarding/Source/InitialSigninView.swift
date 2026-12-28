@@ -34,6 +34,10 @@ struct InitialSigninView: View {
     @EnvironmentObject var accountStatus : AccountModel
     
     @State private var airlineName : String = Settings.shared.airlineName
+    @State private var nonce = AppleSignInNonce()
+    @State private var signInFailed : Bool = false
+    // Already has an airline on this device: updated from a version without access token, or session expired
+    private let isReturning : Bool = Settings.shared.airlineIdentifier != nil
     @State private var isTextFieldEmpty : Bool =  Settings.shared.airlineName.isEmpty
     
     var body: some View {
@@ -47,7 +51,11 @@ struct InitialSigninView: View {
                     .bold()
                     .multilineTextAlignment(.center)
                     .padding()
-                Text(NSLocalizedString("To create your Airline, and start issuing boarding pass, give it a name and Sign In With Apple", comment: "")).multilineTextAlignment(.center)
+                if isReturning {
+                    Text(NSLocalizedString("Please sign in again to continue with your Airline. Your passengers, flights and tickets are still there.", comment: "")).multilineTextAlignment(.center)
+                }else{
+                    Text(NSLocalizedString("To create your Airline, and start issuing boarding pass, give it a name and Sign In With Apple", comment: "")).multilineTextAlignment(.center)
+                }
             }
             Spacer()
             VStack{
@@ -75,6 +83,10 @@ struct InitialSigninView: View {
                             .disabled(isTextFieldEmpty)
                     }
                 }
+                if signInFailed {
+                    Text(NSLocalizedString("Sign in failed, please try again", comment: ""))
+                        .foregroundColor(.red)
+                }
             }
             Spacer()
             
@@ -83,37 +95,35 @@ struct InitialSigninView: View {
     }
 
     func register(authorization : ASAuthorization) {
-        if let appleCredential = authorization.credential as? ASAuthorizationAppleIDCredential {
-            let userIdentifier = appleCredential.user
-            let fullName = appleCredential.fullName
-            
-            Settings.shared.userIdentifier = userIdentifier
+        guard let appleCredential = authorization.credential as? ASAuthorizationAppleIDCredential,
+              let tokenData = appleCredential.identityToken,
+              let identityToken = String(data: tokenData, encoding: .utf8)
+        else {
+            Logger.app.error("No identity token from Apple")
+            self.signInFailed = true
+            return
+        }
+        
+        // Apple only gives the name the first time
+        if let fullName = appleCredential.fullName, fullName.givenName != nil || fullName.familyName != nil {
             Settings.shared.userFullName = fullName
-            let airline = Airline(airlineName: self.airlineName,
-                                  appleIdentifier: userIdentifier,
-                                  airlineId: nil,
-                                  airlineIdentifier: nil
-            )
-            RemoteService.shared.registerAirline(airline: airline){
-                remoteAirline in
-                if let remoteAirline = remoteAirline {
-                    Settings.shared.currentAirline = remoteAirline
-                    DispatchQueue.main.async {
-                        self.accountStatus.signedIn = .signedIn
-                    }
-                }else{
-                    Logger.net.error("Failed to register airline?")
-                    self.accountStatus.signedIn = .notSignedIn
-                }
+        }
+        self.signInFailed = false
+        RemoteService.shared.signIn(identityToken: identityToken, nonce: self.nonce, airlineName: self.airlineName){
+            airline in
+            DispatchQueue.main.async {
+                // success: Settings notifies AccountModel, which shows the airline
+                self.signInFailed = (airline == nil)
             }
-           
         }
     }
     
     func signInButton(_ style: SignInWithAppleButton.Style) -> some View {
         SignInWithAppleButton(
             onRequest: { request in
+                self.nonce = AppleSignInNonce()
                 request.requestedScopes = [.fullName]
+                request.nonce = self.nonce.hashed
             },
             onCompletion: { result in
                 switch result {
@@ -124,6 +134,9 @@ struct InitialSigninView: View {
                 case .failure(let error):
                     // Handle error
                     Logger.app.error("failed to authorize \(error)")
+                    if (error as? ASAuthorizationError)?.code != .canceled {
+                        self.signInFailed = true
+                    }
                     break
                 }
             }

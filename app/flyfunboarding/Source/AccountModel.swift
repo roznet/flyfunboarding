@@ -26,7 +26,27 @@
 
 import Foundation
 import AuthenticationServices
+import CryptoKit
 import OSLog
+
+/// One-time value that ties an Apple identity token to this sign-in: Apple gets the hash
+/// (and signs it in the token), our server gets the raw value and compares.
+struct AppleSignInNonce {
+    let raw : String
+    
+    /// What to set as `ASAuthorizationAppleIDRequest.nonce`
+    var hashed : String { return SHA256.hash(data: Data(self.raw.utf8)).map { String(format: "%02x", $0) }.joined() }
+    
+    init() {
+        // SystemRandomNumberGenerator is cryptographically secure on Apple platforms
+        var generator = SystemRandomNumberGenerator()
+        self.raw = (0..<32).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max, using: &generator)) }.joined()
+    }
+    
+    init(raw : String) {
+        self.raw = raw
+    }
+}
 
 class AccountModel : ObservableObject {
    
@@ -55,10 +75,10 @@ class AccountModel : ObservableObject {
                 var newStatus : Status = .notSignedIn
                 switch credentialState {
                 case .authorized:
-                    Logger.app.info("User logged in \(user)")
+                    Logger.app.info("User logged in")
                     newStatus = .signedIn
-                    if Settings.shared.airlineIdentifier == nil {
-                        Logger.app.error("Logged in but airlineIdentifier missing")
+                    if Settings.shared.currentAirline == nil {
+                        Logger.app.info("Known Apple user but no access token or airline, need to sign in")
                         newStatus = .notSignedIn
                     }
                         

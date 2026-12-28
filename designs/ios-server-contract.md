@@ -64,6 +64,8 @@ POST airline/create
 -> airline fields + "token": "ffb_..."        // shown once: keep it in the Keychain
 ```
 
+App side: `InitialSigninView` gets the identity token, `RemoteService.signIn` sends it, and `Settings.signedIn(session:)` stores the token. `Settings.currentAirline` is nil without a token, so users updating from an older version sign in once more. A 401, or a 404 on the airline itself, ends the session (`RemoteService.isSessionExpired`); being offline doesn't.
+
 Status codes: 401 invalid identity token, 403 app too old for this airline, 503 Apple unreachable.
 
 **Legacy** (app versions up to 3.0): the token is the `apple_identifier` itself, also sent alone to `airline/create`. It stops working for an airline at its first verified sign-in, and for all after `LEGACY_AUTH_UNTIL`. See `server/AUTH_EXPLANATION.md`.

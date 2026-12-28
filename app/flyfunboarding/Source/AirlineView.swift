@@ -88,7 +88,7 @@ struct AirlineView: View {
     }
     
     func signOut() {
-        Settings.shared.currentAirline = nil
+        RemoteService.shared.signOut()
         self.accountModel.signedIn = .notSignedIn
     }
 }
