@@ -132,20 +132,6 @@ class Settings(BaseSettings):
         """API route prefix: /api/v1, /api/v2, etc."""
         return f"/api/{self.API_VERSION}"
 
-    # CORS Configuration
-    CORS_ORIGINS: str = "*"  # Comma-separated list, or "*" for all
-
-    # Logging Configuration
-    LOG_LEVEL: str = "INFO"
-    LOG_FILE: Optional[Path] = None  # None = stdout, or specify file path
-
-    @property
-    def cors_origins_list(self) -> list[str]:
-        """Parse CORS_ORIGINS into a list."""
-        if self.CORS_ORIGINS == "*":
-            return ["*"]
-        return [origin.strip() for origin in self.CORS_ORIGINS.split(",")]
-
     def get_database_url(self) -> str:
         """Get the database connection URL."""
         return (

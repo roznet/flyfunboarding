@@ -24,6 +24,7 @@ if _is_testing:
         settings.get_database_url(),
         poolclass=NullPool,
         echo=settings.DEBUG,
+        hide_parameters=True,  # see below
     )
 else:
     # Production: use connection pooling
@@ -33,6 +34,9 @@ else:
         pool_size=10,  # Connection pool size
         max_overflow=20,
         echo=settings.DEBUG,  # Log SQL queries in debug mode
+        # Never the values: they hold passenger names and tokens, and SQLAlchemy also puts
+        # them in the message of a database error, which would reach the log
+        hide_parameters=True,
     )
 
 # Session factory

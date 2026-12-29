@@ -52,8 +52,17 @@ jobs:
         with:
           python-version: '3.13'
           cache: pip
-          cache-dependency-path: server/pyproject.toml
+          cache-dependency-path: server/requirements.lock
+      # The image's exact set first (requirements.lock, with hashes, as the Dockerfile), then
+      # the project without dependencies: pip check fails if pyproject.toml asks for
+      # something the lock doesn't hold (scripts/lock.sh not run). Test tools come last.
       - name: Install
-        run: pip install -e '.[dev]' && mkdir -p /tmp/keys
+        run: |
+          python -m pip install --require-hashes -r requirements.lock
+          python -m pip install --no-deps -e .
+          python -m pip check
+          python -m pip install -e '.[dev]'
+          python -m pip check
+          mkdir -p /tmp/keys
       - name: Tests
         run: python -m pytest -q -rs

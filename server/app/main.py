@@ -12,6 +12,11 @@ from app.database.connection import engine
 from app.database.tables import airline_tokens
 from app.core.exceptions import register_exception_handlers
 from app.core.limits import BodySizeLimitMiddleware
+from app.core.security import (
+    RedactedErrorMiddleware,
+    SecurityHeadersMiddleware,
+    install_access_log_filter,
+)
 from sqlalchemy import text
 
 # API route prefix from config (e.g. /api/v1)
@@ -50,12 +55,19 @@ app = FastAPI(
     openapi_url="/openapi.json" if settings.DEBUG else None,
 )
 
+# Innermost first (add_middleware wraps outward): the body limit next to the routes, then the
+# error middleware, so it catches what the routes raise before Starlette logs it, and the
+# headers outermost, so the 413 and 500 get them too.
 app.add_middleware(BodySizeLimitMiddleware)
+app.add_middleware(RedactedErrorMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
+install_access_log_filter()
 
 # Register custom exception handlers
 register_exception_handlers(app)
 
-# Note: CORS not needed - iOS app doesn't use CORS, web pages are same-origin
+# No CORS: the iOS app doesn't need it and the web pages are same-origin.
+# No cookies either, set or read (tests/test_security_headers.py).
 
 # Include routers
 from app.routers import airline, aircraft, passenger, flight, ticket, settings as settings_router, status

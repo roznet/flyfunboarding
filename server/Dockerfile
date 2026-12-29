@@ -1,58 +1,33 @@
 # syntax=docker/dockerfile:1
+FROM python:3.13-slim
 
-# Build stage - install dependencies
-FROM python:3.13-slim AS builder
-
-WORKDIR /app
-
-# Install build dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
-
-# Copy only dependency files first for better caching
-COPY pyproject.toml README.md ./
-
-# Install dependencies into a virtual environment
-RUN python -m venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH"
-
-# Install the project dependencies (without the project itself)
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir .
-
-# Runtime stage
-FROM python:3.13-slim AS runtime
+# Non-root user. UID 1000 is what `useradd` gave the previous image: the host's keys/
+# directory (mounted read-write, holds the airlines' key pairs) belongs to it.
+RUN useradd --uid 1000 --create-home --shell /usr/sbin/nologin appuser
 
 WORKDIR /app
 
-# Install runtime dependencies only
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    # For healthcheck
-    curl \
-    && rm -rf /var/lib/apt/lists/*
+# requirements.lock pins every dependency with its hashes (scripts/lock.sh), so the image
+# gets exactly what CI tested. The project itself is not installed: uvicorn imports app/
+# from /app. CI checks that the lock satisfies pyproject.toml (server-tests.yml).
+COPY requirements.lock ./
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock && \
+    pip check
 
-# Copy virtual environment from builder
-COPY --from=builder /opt/venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH"
+COPY app/ ./app/
+COPY static/ ./static/
+COPY templates/ ./templates/
 
-# Create non-root user for security
-RUN useradd --create-home --shell /bin/bash appuser
+# The container's file system is read-only (docker-compose.yml): no .pyc to write
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 
-# Copy application code
-COPY --chown=appuser:appuser app/ ./app/
-COPY --chown=appuser:appuser static/ ./static/
-COPY --chown=appuser:appuser templates/ ./templates/
-
-# Switch to non-root user
 USER appuser
 
-# Expose the port FastAPI will run on
 EXPOSE 8000
 
-# Health check
+# No curl in the image: Python does the health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
 
-# Run the application
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

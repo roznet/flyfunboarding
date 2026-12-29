@@ -1,0 +1,194 @@
+/* Boarding pass page (templates/boarding_pass.html). The airline's colors come from the
+   page's one inline style block, as --pass-background, --pass-foreground and --pass-label. */
+body {
+  font-family: Arial, sans-serif;
+  line-height: 1.6;
+  margin: 20px;
+}
+
+.disclaimer {
+  background-color: #f1f1f1;
+  border-radius: 5px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+.category {
+    font-weight: bold;
+}
+.language-switcher {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.language-switcher .logo {
+    width: 100px;
+    margin-right: 20px;
+}
+.language-buttons a {
+    background-color: #f1f1f1;
+    border-radius: 5px;
+    padding: 10px;
+    margin: 0 10px;
+    text-decoration: none;
+    color: #000;
+}
+
+.language-buttons a:hover {
+    background-color: #ddd;
+}
+
+.logo-text {
+    font-size: 2rem;
+    font-weight: bold;
+}
+
+.logo-container {
+    display: flex;
+    align-items: center;
+}
+
+h2 {
+  margin-bottom: 10px;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+#submit-link {
+    margin-top: 10px;
+    opacity: 1.0;
+}
+
+.boarding-section {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+.boarding-pass {
+    border-radius: 12px;
+    background-color: transparent;
+    width: 350px;
+    overflow: hidden;
+}
+
+.boarding-header {
+    background-color: var(--pass-background);
+    padding: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top-left-radius: 12px;
+    border-top-right-radius: 12px;
+    border-bottom-left-radius: 9px;
+    border-bottom-right-radius: 9px;
+    position: relative;
+    z-index: 1;
+    box-shadow: 0px 2px 10px rgba(0, 0, 0, 0.2);
+    display: flex;
+    flex-direction: column;
+}
+
+.boarding-body {
+    padding: 10px;
+    background-color: var(--pass-background);
+    border-top-left-radius: 9px;
+    border-top-right-radius: 9px;
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+
+}
+
+.boarding-qrcode {
+    display: flex;
+    background-color: var(--pass-background);
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    box-shadow: 0px 2px 10px rgba(0, 0, 0, 0.2);
+}
+
+.header-row-1 {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+}
+
+.header-row-2 {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 10px;
+    font-size: 24px;
+    width: 100%;
+}
+
+.flight-info {
+    display: flex;
+    gap: 10px;
+}
+
+.airline-name {
+    font-size: 18px;
+    font-weight: bold;
+    color: var(--pass-foreground);
+}
+
+.plane-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-grow: 1;
+}
+
+.plane-icon img {
+    width: 40px;
+    height: 40px;
+}
+
+.label {
+    display: block;
+    text-transform: uppercase;
+    font-size: 10px;
+    color: var(--pass-label);
+}
+
+.value {
+    font-size: 14px;
+    font-weight: bold;
+    color: var(--pass-foreground);
+}
+
+.value-large {
+    font-size: 24px;
+    font-weight: bold;
+    color: var(--pass-foreground);
+}
+
+.info-column {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    padding: 10px;
+    flex-basis: 50%;
+}
+
+
+.logo {
+    width: 50px;
+    height: 50px;
+}
