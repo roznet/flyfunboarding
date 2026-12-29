@@ -55,6 +55,11 @@ app and its tests on every push touching `app/`, but runs none. The review bot o
 
 ## Things that bite
 
+- **A break-in here must not help anyone into another FlyFun app** (they hold passport data).
+  Boarding never has `JWT_SECRET` or another app's key, the shared database's password (or
+  more than the columns #22 names), a FlyFun login (session JWT or cookie, not even in a log),
+  or anything about a passenger beyond a name. Breaking this is a Critical finding. How the
+  server keeps to it: `designs/server-architecture.md`, "Security".
 - **App and server are released separately, and old app versions stay in use.** The server
   must keep working with the App Store version; the app must work with today's server.
   JSON names, date formats (ISO 8601 with time zone) and URLs are in `ios-server-contract.md`.

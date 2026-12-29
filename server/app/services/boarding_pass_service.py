@@ -350,7 +350,8 @@ class BoardingPassService:
             return pkpass_bytes
             
         except Exception as e:
-            logger.error(f"Error creating PKPass: {e}")
+            # Type only: the message may quote the pass, passenger name included
+            logger.error("Error creating PKPass: %s", type(e).__name__)
             if tmp_path and tmp_path.exists():
                 tmp_path.unlink()
             raise

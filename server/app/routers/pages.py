@@ -21,8 +21,17 @@ from app.core.localization import get_chosen_language, get_localized_strings, ge
 from app.core.exceptions import NotFoundError
 from app.services.boarding_pass_service import BoardingPassService
 from app.services.signature_service import SignatureService
+from app.schemas.settings import check_color
 
 router = APIRouter()
+
+
+def _page_color(value: str, default: str) -> str:
+    """The color if it is rgb(r, g, b) or #rrggbb (as the settings API accepts), else default."""
+    try:
+        return check_color(value)
+    except (TypeError, ValueError):
+        return default
 
 # Templates directory (relative to server directory)
 from pathlib import Path
@@ -139,10 +148,15 @@ async def your_boarding_pass(
                 else:
                     airline_settings = Settings()  # Use defaults
                 
-                # Override colors from settings
-                pass_background_color = airline_settings.background_color
-                pass_foreground_color = airline_settings.foreground_color
-                pass_label_color = airline_settings.label_color
+                # Override colors from settings. They go into the page's style block: rows
+                # saved before the API checked colors may hold anything, so check them again
+                pass_background_color = _page_color(
+                    airline_settings.background_color, pass_background_color
+                )
+                pass_foreground_color = _page_color(
+                    airline_settings.foreground_color, pass_foreground_color
+                )
+                pass_label_color = _page_color(airline_settings.label_color, pass_label_color)
                 
                 # Create boarding pass service
                 boarding_pass_service = BoardingPassService(
@@ -184,6 +198,8 @@ async def your_boarding_pass(
             "pass_foreground_color": pass_foreground_color,
             "pass_label_color": pass_label_color,
             "disclaimer_content": disclaimer_content,
+            # Set by core/security.py's middleware, for the page's one inline style block
+            "csp_nonce": getattr(request.state, "csp_nonce", ""),
         }
     )
 

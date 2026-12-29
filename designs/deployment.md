@@ -31,9 +31,10 @@ Infrastructure setup for the Python/FastAPI server on DigitalOcean, including Do
 
 ### Dockerfile (`server/Dockerfile`)
 
-Multi-stage build:
-1. **Builder** — Python 3.13-slim, installs deps into `/opt/venv`
-2. **Runtime** — Python 3.13-slim, copies venv + app code, runs as non-root `appuser`
+One stage, Python 3.13-slim, as flyfun-forms:
+- Installs `server/requirements.lock` with `--require-hashes`, then `pip check`. The lock pins every runtime dependency with its PyPI hashes, so the image gets what CI tested. After changing `[project].dependencies` in `pyproject.toml`, run `server/scripts/lock.sh` (needs `uv`); CI fails if the lock no longer satisfies `pyproject.toml`. The project itself is not installed: uvicorn imports `app/` from `/app`.
+- Runs as `appuser`, **UID 1000**: the host's `keys/` belongs to it (the old image's `useradd` gave the same UID). Changing the UID makes `keys/` unwritable and new airlines fail.
+- No curl: the health check is a Python one-liner.
 
 ```
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
@@ -53,14 +54,21 @@ services:
       DB_HOST: shared-mysql     # Docker DNS resolves to MySQL container
       CERTIFICATE_PATH: /app/certs/certificate.pem
       KEYS_PATH: /app/keys
-      # ... DB_USER, DB_NAME, DEBUG, LOG_LEVEL, CORS_ORIGINS, USE_PUBLIC_KEY_SIGNATURE
+      # ... DB_USER, DB_NAME, DEBUG, USE_PUBLIC_KEY_SIGNATURE, APPLE_APP_IDS, LEGACY_AUTH_UNTIL
     ports: ["127.0.0.1:8010:8000"]  # Localhost only; Caddy handles external
     networks: [shared-services]
     volumes:
       - ../certs:/app/certs:ro
       - ../keys:/app/keys       # read-write: the server creates per-airline key pairs
       - ../images:/app/images:ro
+    read_only: true             # hardening, as flyfun-forms
+    tmpfs: ["/tmp:size=64m,mode=1777"]   # .pkpass temp files
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy: {resources: {limits: {memory: 384M}}}   # ~85 MB in use
 ```
+
+The image's file system is read-only: the app writes only to `keys/` and, while it builds a `.pkpass`, to temp files in `/tmp` (deleted after). Checked 2026-12-29 by running this compose file and creating an airline (keys written), a ticket, the page and a `.pkpass`. Anything new that writes a file must write to `/tmp` or a volume.
 
 ### Configuration and secrets
 
@@ -68,7 +76,7 @@ Two files in `server/`, both gitignored and dockerignored:
 
 | File | Contents | How it reaches the container |
 |------|----------|------------------------------|
-| `.env` | Plain config (`DB_USER`, `DB_NAME`, `DEBUG`, `LOG_LEVEL`, `CORS_ORIGINS`, `USE_PUBLIC_KEY_SIGNATURE`, `APPLE_APP_IDS`, `LEGACY_AUTH_UNTIL`) plus host paths for running outside Docker | Compose reads it automatically for the `${...}` values in `environment:`. Never passed whole: its host paths (`CERTIFICATE_PATH`, `KEYS_PATH`, ...) must not override the container paths |
+| `.env` | Plain config (`DB_USER`, `DB_NAME`, `DEBUG`, `USE_PUBLIC_KEY_SIGNATURE`, `APPLE_APP_IDS`, `LEGACY_AUTH_UNTIL`) plus host paths for running outside Docker | Compose reads it automatically for the `${...}` values in `environment:`. Never passed whole: its host paths (`CERTIFICATE_PATH`, `KEYS_PATH`, ...) must not override the container paths |
 | `.env.secrets` | `DB_PASSWORD`, `SECRET`, `CERTIFICATE_PASSWORD`. Sops-encrypted in the config repo, installed mode 600 by syncfiles | `env_file:` (verbatim, no `${...}` interpolation in the compose file) |
 
 Rules:
@@ -270,14 +278,15 @@ These are real issues encountered during the PHP-to-Python migration. Each one c
 
 ## Health Checks
 
-- **Docker healthcheck**: `curl -f http://localhost:8000/health` (every 30s)
+- **Docker healthcheck**: Python `urllib` on `http://localhost:8000/health` (every 30s; the image has no curl)
 - **Application**: `GET /health` returns `{"status": "ok"}`
 - **Database**: `GET /api/v1/status` checks if Airlines table exists
 
 ## Logs
 
 ```bash
-# Container logs
+# Container logs. Access log paths show `…` instead of identifiers and query strings, and
+# unhandled errors show type, route and code lines but no message (app/core/security.py)
 docker compose logs -f
 
 # Caddy logs

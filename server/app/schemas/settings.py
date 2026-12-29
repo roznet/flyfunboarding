@@ -8,7 +8,7 @@ from pydantic import AfterValidator, BaseModel, Field
 from app.core.limits import TEXT
 
 
-def _color(value: str) -> str:
+def check_color(value: str) -> str:
     """
     Only rgb(r, g, b) or #rrggbb: it ends up in the style sheet of the boarding pass page.
     The iPhone's color picker can go a little outside 0-255, that is brought back in.
@@ -24,7 +24,7 @@ def _color(value: str) -> str:
     return "rgb({}, {}, {})".format(*(min(255, max(0, x)) for x in channels))
 
 
-Color = Annotated[str, AfterValidator(_color)]
+Color = Annotated[str, AfterValidator(check_color)]
 
 
 class SettingsUpdate(BaseModel):
