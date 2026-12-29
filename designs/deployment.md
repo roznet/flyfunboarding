@@ -76,8 +76,8 @@ Two files in `server/`, both gitignored and dockerignored:
 
 | File | Contents | How it reaches the container |
 |------|----------|------------------------------|
-| `.env` | Plain config (`DB_USER`, `DB_NAME`, `DEBUG`, `USE_PUBLIC_KEY_SIGNATURE`, `APPLE_APP_IDS`, `LEGACY_AUTH_UNTIL`) plus host paths for running outside Docker | Compose reads it automatically for the `${...}` values in `environment:`. Never passed whole: its host paths (`CERTIFICATE_PATH`, `KEYS_PATH`, ...) must not override the container paths |
-| `.env.secrets` | `DB_PASSWORD`, `SECRET`, `CERTIFICATE_PASSWORD`. Sops-encrypted in the config repo, installed mode 600 by syncfiles | `env_file:` (verbatim, no `${...}` interpolation in the compose file) |
+| `.env` | Plain config (`DB_USER`, `DB_NAME`, `DEBUG`, `USE_PUBLIC_KEY_SIGNATURE`, `APPLE_APP_IDS`, `LEGACY_AUTH_UNTIL`, `FLYFUN_*` except the password) plus host paths for running outside Docker | Compose reads it automatically for the `${...}` values in `environment:`. Never passed whole: its host paths (`CERTIFICATE_PATH`, `KEYS_PATH`, ...) must not override the container paths |
+| `.env.secrets` | `DB_PASSWORD`, `SECRET`, `CERTIFICATE_PASSWORD`, `FLYFUN_DB_PASSWORD`. Sops-encrypted in the config repo, installed mode 600 by syncfiles | `env_file:` (verbatim, no `${...}` interpolation in the compose file) |
 
 Rules:
 - **Never put a secret in `environment:` or behind `${...}`.** Interpolation only reads `.env`, so a secret there would need `--env-file` flags on every command, and without them it silently blanks.
@@ -107,17 +107,33 @@ App versions before verified Sign in with Apple are accepted until `LEGACY_AUTH_
 SELECT COUNT(DISTINCT airline_id) FROM AirlineTokens;
 ```
 
+### Turning on FlyFun sign-in
+
+Off by default (`FLYFUN_SIGNIN=false`), so the server can be deployed first. To turn it on:
+
+1. FlyFun (weather) redeems tickets for boarding: `APP_TICKET_AUDIENCES=boarding` on weather only (flyfun-common `designs/app-ticket.md`).
+2. A MySQL user for boarding that can read three columns of FlyFun's `users` and nothing else. As an admin on the shared MySQL (names are placeholders):
+   ```sql
+   CREATE USER '<boarding_users_ro>'@'<boarding container network>' IDENTIFIED BY '<new random password>';
+   GRANT SELECT (id, approved, tokens_valid_after) ON `<flyfun db>`.users TO '<boarding_users_ro>'@'<boarding container network>';
+   ```
+   Never boarding's own database user, never the shared one.
+3. `server/.env`: `FLYFUN_SIGNIN=true`, `FLYFUN_DB_HOST=shared-mysql`, `FLYFUN_DB_USER`, `FLYFUN_DB_NAME`; `.env.secrets`: `FLYFUN_DB_PASSWORD` (single-quoted). Then `docker compose up -d`.
+4. Check: the log has no "FlyFun sign-in is misconfigured" (the server refuses to start without the `FLYFUN_DB_*` settings, or with an http `FLYFUN_URL`); a sign-in from the app works.
+
+`AirlineUsers` is created at startup like `AirlineTokens`; the server's database user needs `CREATE` and `REFERENCES` on its own database, which it already uses for `AirlineTokens`. Linked airlines so far: `SELECT COUNT(*) FROM AirlineUsers;`
+
 ### Secret files read at runtime
 
 All of these must be encrypted in the config repo and backed up:
 
 | File (host) | Read by | Purpose |
 |-------------|---------|---------|
-| `server/.env.secrets` | compose `env_file` | `DB_PASSWORD`, `SECRET` (QR `secret_hash` + system Bearer token), `CERTIFICATE_PASSWORD` (only used for a `.p12`; empty in prod) |
+| `server/.env.secrets` | compose `env_file` | `DB_PASSWORD`, `SECRET` (QR `secret_hash` + system Bearer token), `CERTIFICATE_PASSWORD` (only used for a `.p12`; empty in prod), `FLYFUN_DB_PASSWORD` (read-only FlyFun users, when FlyFun sign-in is on) |
 | `certs/certificate.key` | `boarding_pass_service._get_key_path()` | **Pass signing private key.** The key path is derived from `CERTIFICATE_PATH`: `certificate.pem` becomes `certificate.key` (it falls back to `certificate.pem` itself if no `.key` exists). It must be an unencrypted PEM, because `passes-rs-py` gets no password |
 | `certs/certificate.pem` | `_get_cert_path()` | Pass Type ID certificate (public, but needed) |
 | `certs/AppleWWDRCA.pem` | `WWDR_PATH` | Apple intermediate (public, re-downloadable) |
-| `keys/<apple_identifier>.pem` | `SignatureService` | Per-airline RSA private keys, **created by the server** at airline registration (hence the rw mount). Used for QR signatures when `USE_PUBLIC_KEY_SIGNATURE=true`. Losing them invalidates that airline's signatures |
+| `keys/<apple_identifier>.pem` | `SignatureService` | Per-airline RSA private keys, **created by the server** at airline registration (hence the rw mount). Airlines made by FlyFun sign-in use a random `key_name` stored in their JSON instead of the Apple id. Used for QR signatures when `USE_PUBLIC_KEY_SIGNATURE=true`. Losing them invalidates that airline's signatures |
 | `keys/<apple_identifier>.pub` | `SignatureService` | Matching public keys |
 
 `certs/Certificates.p12` is **not** read at runtime. It is only a backup of cert + key.

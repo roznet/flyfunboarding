@@ -53,6 +53,23 @@ airline_tokens = Table(
     Column("revoked", TIMESTAMP, nullable=True),
 )
 
+# The FlyFun user an airline belongs to (FlyFun sign-in, issue #22): one airline per user,
+# one user per airline. Not part of the PHP schema: created at startup if missing.
+# user_id is FlyFun's users.id (String(64) there); deleting the airline deletes the link.
+airline_users = Table(
+    "AirlineUsers",
+    metadata,
+    Column(
+        "airline_id",
+        Integer,
+        ForeignKey("Airlines.airline_id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    ),
+    Column("user_id", String(64), primary_key=True),
+    Column("created", TIMESTAMP, server_default=func.now(), nullable=False),
+)
+
 # Settings table (one-to-one with Airlines)
 settings = Table(
     "Settings",

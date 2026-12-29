@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database.connection import get_db
 from app.config import settings
 from app.database.tables import airlines
-from app.services import token_service
+from app.services import airline_link, token_service
 from sqlalchemy import select
 
 
@@ -40,9 +40,12 @@ async def get_airline_context(
     Dependency that validates airline authentication.
 
     Extracts airline_identifier from path and validates Bearer token, which is either:
-    - a token issued by a verified Sign in with Apple (POST airline/create), or
+    - a token issued by a verified sign-in (POST airline/create with Apple, airline/flyfun), or
     - legacy: the airline's apple_identifier, only until settings.LEGACY_AUTH_UNTIL and
       only while the airline has never used verified sign-in.
+
+    An airline linked to a FlyFun user also needs a recent ffb_ token and that user still
+    approved and signed in (airline_link.check_linked_access).
     """
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(
@@ -68,11 +71,11 @@ async def get_airline_context(
     airline_dict = dict(row._mapping)
     airline_json = airline_dict.get("json_data", {})
     airline_id = airline_dict["airline_id"]
-    token_id = None
+    found = None
 
     if token.startswith(token_service.TOKEN_PREFIX):
-        token_id = await token_service.find_token_id(token, airline_id, db)
-        if token_id is None:
+        found = await token_service.find_token(token, airline_id, db)
+        if found is None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid Bearer Token",
@@ -94,11 +97,14 @@ async def get_airline_context(
                 detail="Please update the app and sign in again",
             )
 
+    # An airline of a FlyFun user: token age, and the user still there and signed in
+    await airline_link.check_linked_access(airline_id, found, db)
+
     return AirlineContext(
         airline_id=airline_id,
         airline_identifier=airline_identifier,
         airline_data=airline_json,
-        token_id=token_id,
+        token_id=found[0] if found else None,
     )
 
 

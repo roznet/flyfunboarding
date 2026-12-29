@@ -10,7 +10,7 @@ services:
       dockerfile: Dockerfile
     container_name: flyfunboarding-api
     restart: unless-stopped
-    # Secrets (DB_PASSWORD, SECRET, CERTIFICATE_PASSWORD) go in verbatim from .env.secrets
+    # Secrets (DB_PASSWORD, SECRET, CERTIFICATE_PASSWORD, FLYFUN_DB_PASSWORD) go in verbatim from .env.secrets
     # (sops-managed, mode 600). Only that file is passed whole: the host .env holds host
     # paths (CERTIFICATE_PATH, KEYS_PATH, ...) that must not reach the container.
     # Quote secret values with single quotes (see .env.secrets.sample).
@@ -31,6 +31,15 @@ services:
 
       APPLE_APP_IDS: ${APPLE_APP_IDS:-net.ro-z.flyfunboarding}
       LEGACY_AUTH_UNTIL: ${LEGACY_AUTH_UNTIL:-}   # YYYY-MM-DD, empty = no end date
+
+      # FlyFun sign-in, off by default (FLYFUN_DB_PASSWORD comes from .env.secrets)
+      FLYFUN_SIGNIN: ${FLYFUN_SIGNIN:-false}
+      FLYFUN_URL: ${FLYFUN_URL:-https://weather.flyfun.aero}
+      FLYFUN_DB_HOST: ${FLYFUN_DB_HOST:-}
+      FLYFUN_DB_PORT: ${FLYFUN_DB_PORT:-3306}
+      FLYFUN_DB_USER: ${FLYFUN_DB_USER:-}
+      FLYFUN_DB_NAME: ${FLYFUN_DB_NAME:-}
+      LINKED_TOKEN_DAYS: ${LINKED_TOKEN_DAYS:-90}
 
       # PKPass - paths inside container (signing key: /app/certs/certificate.key)
       CERTIFICATE_PATH: /app/certs/certificate.pem

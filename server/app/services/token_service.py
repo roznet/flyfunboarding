@@ -30,16 +30,17 @@ async def issue_token(airline_id: int, db: AsyncSession) -> str:
     return token
 
 
-async def find_token_id(token: str, airline_id: int, db: AsyncSession) -> int | None:
-    """Id of this airline's active token, or None."""
+async def find_token(token: str, airline_id: int, db: AsyncSession) -> tuple[int, int] | None:
+    """(token_id, created as epoch seconds) of this airline's active token, or None."""
     result = await db.execute(
-        select(airline_tokens.c.token_id).where(
+        select(airline_tokens.c.token_id, func.unix_timestamp(airline_tokens.c.created)).where(
             airline_tokens.c.token_hash == hash_token(token),
             airline_tokens.c.airline_id == airline_id,
             airline_tokens.c.revoked.is_(None),
         )
     )
-    return result.scalar_one_or_none()
+    row = result.first()
+    return None if row is None else (row[0], int(row[1]))
 
 
 async def revoke_token(token_id: int, db: AsyncSession) -> None:

@@ -17,7 +17,7 @@ from app.models.ticket import Ticket
 from app.models.flight import Flight
 from app.models.passenger import Passenger
 from app.core.exceptions import NotFoundError
-from app.services.signature_service import SignatureService
+from app.services.signature_service import SignatureService, airline_key_name
 
 router = APIRouter()
 
@@ -248,9 +248,7 @@ async def verify_ticket(
     # Get signature service for the airline
     from app.dependencies import get_airline_context
     airline_data = airline.airline_data
-    apple_identifier = airline_data.get("apple_identifier", "")
-    
-    signature_service = SignatureService(apple_identifier)
+    signature_service = SignatureService(airline_key_name(airline_data))
     is_valid = signature_service.verify_signature_digest(ticket_identifier, signature_digest)
     
     if not is_valid:

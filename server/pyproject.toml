@@ -33,6 +33,7 @@ dependencies = [
     "cryptography>=44.0.0,<51",
 
     "PyJWT>=2.14,<3",            # Apple identity tokens; 2.14 limits refetches of Apple's keys
+    "httpx>=0.28,<1",            # FlyFun ticket redeem (services/flyfun_ticket.py)
 
     # Utilities
     "python-multipart>=0.0.12,<0.1",

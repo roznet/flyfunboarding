@@ -165,7 +165,7 @@ async def your_boarding_pass(
                 )
                 
                 # Get ticket signature for QR code
-                signature_service = SignatureService(airline_obj.apple_identifier)
+                signature_service = SignatureService(airline_obj.signing_key_name())
                 ticket_signature = ticket_obj.signature(signature_service)
                 
                 # Build PKPass URL (public endpoint)
