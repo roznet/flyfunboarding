@@ -1,0 +1,44 @@
+name: Stage labels
+
+# Keeps the stage labels in step with what GitHub already knows: an issue opened,
+# a PR opened / pushed / drafted / closed, the owner's one-word "ready" comment.
+# The rules live in scripts/stage_labels.py (`event`), not here. The review bot's
+# own workflow flips a PR to `to-review` when it posts. Design: designs/stage-labels.md.
+#
+# Event text (titles, bodies, comments) never reaches a shell: the script reads
+# GITHUB_EVENT_PATH itself.
+
+on:
+  issues:
+    types: [opened]
+  issue_comment:
+    types: [created]
+  pull_request:
+    types: [opened, reopened, ready_for_review, converted_to_draft, synchronize, closed]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: stage-labels-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    # A PR from a fork gets a read-only token: the run would only fail.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: scripts/stage_labels.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Apply the transition for this event
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 scripts/stage_labels.py event

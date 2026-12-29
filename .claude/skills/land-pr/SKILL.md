@@ -26,7 +26,8 @@ comment or relabel, and say in two lines that `/land-pr <n>` on the Mac finishes
    or real user data in the diff, or a close keyword that would wrongly close an outside
    reporter's issue.
 
-When you pause, don't run `/process-review` yourself: report what you found, offer the
+When you pause, don't run `/process-review` yourself: flag the PR
+(`python3 scripts/stage_labels.py flag <n> question`), report what you found, offer the
 options (fix on the branch, land anyway and fix on main, send it back through
 `/process-review`) with your recommendation, and let the user decide.
 
@@ -82,7 +83,10 @@ apply, and say so). Confirm linked issues closed, or deliberately didn't for `Ad
   has someone else's uncommitted changes, don't touch it — use a fresh worktree.
 - Apply **all** "fix on main" findings. Anything that genuinely needs design is
   **proposed** as an issue (root cause, call sites, acceptance criteria) — never filed
-  without the user's approval in this session.
+  without the user's approval in this session. Create an approved one already staged:
+  with the `to-start` label if another agent could implement it from the body alone
+  (`gh api repos/roznet/flyfunboarding/issues -f title='…' -F body=@<file> -f 'labels[]=to-start'`),
+  otherwise without one, and the Action gives it `to-plan` (`designs/stage-labels.md`).
 - Build and test what you touched before pushing.
 - One commit, `Follow-up to #<pr>: …`, specific paths only, attribution trailer. Push.
 

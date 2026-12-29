@@ -17,7 +17,7 @@ Start with `designs/INDEX.md`. The three live docs are `server-architecture.md`,
 | `server/app/`, `server/tests/` | The API and its tests |
 | `images/` | Wallet pass images, mounted by the server's container (not baked in the image) |
 | `release-notes/` | App Store "What's New", one `ios-X.Y.txt` per version |
-| `scripts/` | Release tooling (`asc.py`, `bump_version.py`, `check_app_resources.py`) and `check_pbxproj.py` |
+| `scripts/` | Release tooling (`asc.py`, `bump_version.py`, `check_app_resources.py`), `check_pbxproj.py`, `stage_labels.py` |
 
 ## Build and test
 
@@ -47,6 +47,8 @@ xcodebuild test -project app/flyfunboarding.xcodeproj -scheme flyfunboarding \
   copy them yourself. `scripts/check_app_resources.py` checks them.
 - **Contract test**: calls every endpoint the app uses on a local server. Run it when a change
   touches what the two exchange (`designs/ios-server-contract.md`, last section).
+
+Local server for the simulator and the contract test: `/devserver` (https on 8443, tmux `boarding`).
 
 CI: `server-tests.yml` runs the server's suite on PRs and `main`. `ios-build.yml` compiles the
 app and its tests on every push touching `app/`, but runs none. The review bot only reads code.
@@ -82,6 +84,12 @@ GitHub issues are plans for agents. One feature goes:
    finishes the remaining findings directly on `main`.
 6. `/deploy` for the server and `/release-ios` for the app, each when there is something to
    ship. If both change, the server ships first.
+
+**Stage labels** (`to-plan` / `to-start` / `implementing` on issues, `working` / `to-review` /
+`to-land` on PRs, flags `mac` / `question` / `blocked`) are kept by an Action and set by the skills
+through `python3 scripts/stage_labels.py`, never by hand (`designs/stage-labels.md`). Exit 3 (cloud):
+apply the printed `labels` list with the GitHub tools. `/brief-check <pr>` is a second opinion on
+a brief, for sign-in, access between airlines or the contract with old app versions.
 
 Design docs are updated in the same PR (`/sync-designs <doc path>`, scoped). These skills were
 ported from connectstats and connectstats_server: when a PR shows a gap, fix the skill here.

@@ -17,6 +17,10 @@ Infrastructure on DigitalOcean: Docker, Caddy reverse proxy, certificate handlin
 API contract between iOS app and server: URL construction, auth patterns, JSON field naming, date formats, and boarding pass sharing.
 → Full doc: ios-server-contract.md
 
+### stage-labels
+Labels that say what each issue or PR needs from the owner, kept by an Action and the skills through `scripts/stage_labels.py`. Port of flyfun-weather's.
+→ Full doc: stage-labels.md
+
 ## Historical (Migration)
 
 ### droplet-migration-plan
