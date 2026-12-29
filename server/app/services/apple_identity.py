@@ -11,7 +11,7 @@ import logging
 import jwt
 
 from app.config import settings
-from app.services.signature_service import is_safe_key_name
+from app.services.signature_service import KEY_NAME_PREFIX, is_safe_key_name
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +68,7 @@ def verify_identity_token(identity_token: str, nonce: str) -> str:
         raise InvalidIdentityToken()
 
     sub = claims["sub"]
-    if not is_safe_key_name(sub):  # it also names the airline's key files
+    if not is_safe_key_name(sub) or sub.startswith(KEY_NAME_PREFIX):  # it names key files
         logger.warning("Apple identity token refused: unexpected subject format")
         raise InvalidIdentityToken()
     return sub

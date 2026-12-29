@@ -16,7 +16,7 @@ import httpx
 
 from app.config import settings
 from app.core.limits import RateLimiter
-from app.services.signature_service import is_safe_key_name
+from app.services.signature_service import KEY_NAME_PREFIX, is_safe_key_name
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +30,9 @@ _TICKET = re.compile(r"^[A-Za-z0-9._~+/=-]{16,2048}$")
 
 # FlyFun answers at most 60 redeem calls a minute from this server, whoever they are for.
 # Without a limit here, one caller sending junk tickets would stop everyone else signing in.
+# Refused tickets count more: a real user gets theirs right the first time.
 redeem_calls = RateLimiter(10, 60)
+refused_tickets = RateLimiter(3, 60)
 
 # Replaced by tests with a fake FlyFun (tests/fake_flyfun.py)
 transport: httpx.AsyncBaseTransport | None = None
@@ -72,7 +74,7 @@ async def redeem(ticket: str, caller: str) -> FlyFunUser:
     """
     if not looks_like_ticket(ticket):
         raise InvalidTicket()
-    if not redeem_calls.allow(caller):
+    if refused_tickets.used(caller) >= refused_tickets.limit or not redeem_calls.allow(caller):
         raise TooManySignIns()
 
     url = redeem_url()
@@ -91,11 +93,12 @@ async def redeem(ticket: str, caller: str) -> FlyFunUser:
     status = response.status_code
     if status == 200:
         return _parse_user(response)
-    if status in (401, 422):
-        logger.info("FlyFun refused a ticket (%d)", status)
+    if status == 401:
+        logger.info("FlyFun refused a ticket")
+        refused_tickets.allow(caller)  # records it
         raise InvalidTicket()
-    # 404 (boarding not listed at FlyFun), 429 (FlyFun's limit for this server), 5xx, a
-    # redirect: none of them says anything about this ticket
+    # 404 (boarding not listed at FlyFun), 422 (our request doesn't fit the contract), 429
+    # (FlyFun's limit for this server), 5xx, a redirect: none says anything about the ticket
     logger.error("FlyFun ticket redeem answered %d", status)
     raise FlyFunUnavailable()
 
@@ -119,5 +122,12 @@ def _parse_user(response: httpx.Response) -> FlyFunUser:
         raise FlyFunUnavailable()
     # The Apple id also names key files and the airline identifier of old airlines: only a
     # well-formed one is matched against them
-    apple_sub = sub if provider == "apple" and sub and is_safe_key_name(sub) else None
+    apple_sub = (
+        sub
+        if provider == "apple"
+        and sub
+        and is_safe_key_name(sub)
+        and not sub.startswith(KEY_NAME_PREFIX)
+        else None
+    )
     return FlyFunUser(user_id=user_id, provider=provider, apple_sub=apple_sub)

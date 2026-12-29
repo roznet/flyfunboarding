@@ -35,6 +35,11 @@ def is_safe_key_name(base_name: str) -> bool:
     )
 
 
+# Key names of airlines made by FlyFun sign-in start with this; an Apple id never may (the
+# legacy sign-in takes any Apple id as sent), so no airline can name another one's keys
+KEY_NAME_PREFIX = "ffb-"
+
+
 def airline_key_name(airline_json: dict) -> str:
     """
     Base name of an airline's key files. Airlines made by FlyFun sign-in have no Apple id:

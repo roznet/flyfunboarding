@@ -58,6 +58,8 @@ def engine() -> AsyncEngine:
         _engine = create_async_engine(
             settings.get_flyfun_users_url(),
             hide_parameters=True,
+            # Every request on a linked airline waits for it: fail fast (503) if it hangs
+            connect_args={"connect_timeout": 5},
             **({"poolclass": NullPool} if testing else {"pool_pre_ping": True, "pool_size": 2}),
         )
     return _engine

@@ -65,6 +65,14 @@ class RateLimiter:
         self.limit, self.period, self.max_keys = limit, period, max_keys
         self._events: OrderedDict[str, deque[float]] = OrderedDict()
 
+    def used(self, key: str) -> int:
+        """Events of `key` in the current period, without adding one."""
+        events = self._events.get(key)
+        if not events:
+            return 0
+        cutoff = time.monotonic() - self.period
+        return sum(1 for t in events if t > cutoff)
+
     def allow(self, key: str) -> bool:
         now = time.monotonic()
         events = self._events.setdefault(key, deque())

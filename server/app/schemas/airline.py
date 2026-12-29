@@ -5,7 +5,7 @@ from typing import Optional
 from pydantic import Field, model_validator
 from app.core.limits import TEXT
 from app.models.base import BaseJsonModel
-from app.services.signature_service import KEY_NAME_MAX_LENGTH, KEY_NAME_PATTERN
+from app.services.signature_service import KEY_NAME_MAX_LENGTH, KEY_NAME_PATTERN, KEY_NAME_PREFIX
 
 
 class AirlineCreate(BaseJsonModel):
@@ -42,6 +42,8 @@ class AirlineCreate(BaseJsonModel):
                 raise ValueError("nonce is required with identity_token")
         elif self.apple_identifier is None:
             raise ValueError("identity_token or apple_identifier is required")
+        elif self.apple_identifier.startswith(KEY_NAME_PREFIX):
+            raise ValueError("invalid apple_identifier")  # the key names of FlyFun airlines
         return self
 
 
