@@ -125,9 +125,6 @@ struct Settings {
     
     /// Start a session with what the server returned at sign in.
     mutating func signedIn(session : Airline.Session) {
-        // Delete before writing: the pinned RZUtils silently ignores writing over an
-        // existing keychain value (fixed in rzutils 26465b7), which would keep the old one
-        self.accessToken = nil
         self.accessToken = session.token
         if self.userIdentifier != session.airline.appleIdentifier {
             self.userIdentifier = nil
