@@ -114,10 +114,10 @@ Detect, don't assume, and remember the answers for the brief:
   `app/appstore/privacy.md` and note the App Store privacy label in the brief.
 - **Tests** next to the change (`server/tests/`, `app/flyfunboardingTests/`). Test data is
   invented: no real names, Apple ids or tickets.
-- **New Swift files:** no synchronized folders, so each needs a `PBXFileReference`, a group
-  entry, and a `PBXBuildFile` in its target's Sources phase. Mirror a sibling file, then run
-  `python3 scripts/check_pbxproj.py` (it lists which targets compile each file added since
-  `origin/main`). On the Mac, also `plutil -lint` it.
+- **New files:** the app and test folders are synchronized, so a file placed in
+  `app/flyfunboarding/` or `app/flyfunboardingTests/` is in that target with no
+  `project.pbxproj` edit. Anything that must not be built or copied goes in the folder's
+  exception set (`CLAUDE.md`, "Things that bite").
 - Keep scope to the issue. Things you notice but don't do go under "Follow-ups".
 
 ### Design docs, in the same PR
@@ -138,8 +138,7 @@ Commands are in `CLAUDE.md`, "Build and test".
   airline couldn't be created hide a real failure.
 - **App touched:** the unit tests, signed, on a concrete simulator. Read the count back
   from the `.xcresult` (`xcrun xcresulttool get test-results summary --path <xcresult>`): a
-  filter that matches nothing still prints `TEST SUCCEEDED`. If code shared with
-  `flyfunairports` changed, build that scheme too.
+  filter that matches nothing still prints `TEST SUCCEEDED`.
 - **Contract touched, on the Mac:** the contract test, with the server from the same worktree
   (`designs/ios-server-contract.md`, last section). It must show 1 passed, not 1 skipped.
 - **Boarding pass touched:** look at the page from a local server; the Wallet pass can only
@@ -147,7 +146,7 @@ Commands are in `CLAUDE.md`, "Build and test".
 - **No Xcode (cloud), app touched: get CI to compile it before opening the PR.**
   `ios-build.yml` compiles the app and its tests on every push touching `app/`. The review
   bot only runs on PRs, so pushing the branch first costs no review round.
-  1. Re-read every Swift file you touched, and run `scripts/check_pbxproj.py`.
+  1. Re-read every Swift file you touched.
   2. Commit as in Step 5, push the branch, then wait for the `build` check with a
      **background** command (not a foreground sleep), for example:
      ```bash

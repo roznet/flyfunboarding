@@ -9,6 +9,10 @@ FastAPI server: layers (config → database → repository → models → router
 Key exports: `app`, `settings`, `BaseJsonModel`, `BaseRepository`
 → Full doc: server-architecture.md
 
+### ios-app
+SwiftUI app: project layout (synchronized folders, what the app folder leaves out), CI, and the 4.0 rewrite's choices.
+→ Full doc: ios-app.md
+
 ### deployment
 Infrastructure on DigitalOcean: Docker, Caddy reverse proxy, certificate handling, environment setup, and hard-won deployment gotchas.
 → Full doc: deployment.md

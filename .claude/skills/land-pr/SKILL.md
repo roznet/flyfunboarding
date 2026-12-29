@@ -62,7 +62,7 @@ Skip it for a PR that touches only docs, skills, commands or workflows.
    - `server/`, `images/` → the server's suite. Green `Server tests` on the head commit also
      counts. Skipped tests → find out why.
    - `app/` → the unit tests, signed, on a concrete simulator, counts read from the
-     `.xcresult`. If shared code changed, build the `flyfunairports` scheme too.
+     `.xcresult`.
    - Routes, schemas, models or `RemoteService.swift` → the contract test
      (`designs/ios-server-contract.md`, last section), which must pass, not be skipped.
 3. **The App Store version against this server:** if the PR changes a route or its JSON, say
