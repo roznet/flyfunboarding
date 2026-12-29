@@ -1,6 +1,8 @@
 """
 Fly Fun Boarding API - FastAPI Application Entry Point
 """
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -8,8 +10,9 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
-from app.database.connection import engine
-from app.database.tables import airline_tokens
+from app.database.connection import AsyncSessionLocal, engine
+from app.database.tables import airline_tokens, airline_users
+from app.services import airline_link, flyfun_users
 from app.core.exceptions import register_exception_handlers
 from app.core.limits import BodySizeLimitMiddleware
 from app.core.security import (
@@ -34,13 +37,26 @@ async def lifespan(app: FastAPI):
             f"Required secrets are empty: {', '.join(missing)}. They come from "
             "server/.env.secrets (docker compose passes it via env_file)."
         )
+    problems = settings.flyfun_problems()
+    if problems:
+        raise RuntimeError("FlyFun sign-in is misconfigured: " + "; ".join(problems))
     # Startup: verify database connection
     async with engine.begin() as conn:
         await conn.execute(text("SELECT 1"))
-        # The one table added since the PHP schema
+        # The tables added since the PHP schema
         await conn.run_sync(airline_tokens.create, checkfirst=True)
+        await conn.run_sync(airline_users.create, checkfirst=True)
+    # Airlines of deleted FlyFun users go at startup and daily, whenever their users can be read
+    cleanup = None
+    if flyfun_users.configured():
+        cleanup = asyncio.create_task(airline_link.run_cleanup_daily(AsyncSessionLocal))
+    elif settings.FLYFUN_SIGNIN:
+        logging.getLogger(__name__).warning("FLYFUN_DB_* not set: FlyFun users not checked")
     yield
     # Shutdown: dispose engine
+    if cleanup is not None:
+        cleanup.cancel()
+    await flyfun_users.dispose()
     await engine.dispose()
 
 

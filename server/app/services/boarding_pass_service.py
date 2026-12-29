@@ -218,9 +218,7 @@ class BoardingPassService:
         """
         # Get signature service for the airline
         if self.airline:
-            airline_data = self.airline.model_dump(by_alias=True)
-            apple_identifier = airline_data.get('apple_identifier', '')
-            signature_service = SignatureService(apple_identifier)
+            signature_service = SignatureService(self.airline.signing_key_name())
             payload = self.ticket.signature(signature_service)
         else:
             # Fallback if no airline

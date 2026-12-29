@@ -56,7 +56,7 @@ class AirlineResponse(BaseJsonModel):
 
     airline_id: int
     airline_identifier: str
-    apple_identifier: str
+    apple_identifier: str = ""  # "" for an airline made by FlyFun sign-in
     airline_name: Optional[str] = None
 
 
@@ -64,3 +64,20 @@ class AirlineCreateResponse(AirlineResponse):
     """Response of airline/create: the only time a token is shown."""
 
     token: Optional[str] = None
+
+
+class FlyFunSignIn(BaseJsonModel):
+    """
+    Request schema of airline/flyfun: a FlyFun app ticket, only ever taken from this body
+    (never a URL: a ticket isn't tied to a device, an injected one would sign the victim in
+    as someone else).
+    """
+
+    ticket: str = Field(..., description="FlyFun app ticket for boarding", max_length=2048)
+    airline_name: Optional[str] = Field(None, description="Airline name", max_length=TEXT)
+
+
+class FlyFunLink(BaseJsonModel):
+    """Request schema of airline/{id}/link."""
+
+    ticket: str = Field(..., description="FlyFun app ticket for boarding", max_length=2048)

@@ -8,10 +8,9 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.mysql import insert as mysql_insert
-import hashlib
 
 from app.config import settings
-from app.core.limits import check_new_airline
+from app.core.limits import check_new_airline, client_key
 from app.dependencies import CurrentAirline, DbSession
 from app.database.tables import airlines
 from app.schemas.airline import (
@@ -19,29 +18,23 @@ from app.schemas.airline import (
     AirlineCreateResponse,
     AirlineResponse,
     AirlineUpdate,
+    FlyFunLink,
+    FlyFunSignIn,
 )
 from app.models.airline import Airline
-from app.services import token_service
+from app.services import airline_link, flyfun_ticket, token_service
 from app.services.apple_identity import (
     AppleUnavailable,
     InvalidIdentityToken,
     verify_identity_token,
 )
-from app.services.signature_service import SignatureService
+from app.services.signature_service import SignatureService, airline_key_name
 
 router = APIRouter()
 
 # Name of a new airline when the app doesn't send one, same as the app's own default
-DEFAULT_AIRLINE_NAME = "My Airline"
-
-
-def airline_identifier_from_apple_identifier(apple_identifier: str) -> str:
-    """
-    Generate airline identifier from Apple identifier.
-
-    Matches PHP: hash('sha1', $identifier)
-    """
-    return hashlib.sha1(apple_identifier.encode()).hexdigest()
+DEFAULT_AIRLINE_NAME = airline_link.DEFAULT_AIRLINE_NAME
+airline_identifier_from_apple_identifier = airline_link.apple_airline_identifier
 
 
 @router.post("/create", response_model=AirlineCreateResponse, status_code=status.HTTP_200_OK)
@@ -144,6 +137,62 @@ async def create_airline(
     return response
 
 
+def _flyfun_on() -> None:
+    """The FlyFun routes don't exist until FLYFUN_SIGNIN is on."""
+    if not settings.FLYFUN_SIGNIN:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+
+
+async def _redeem(ticket: str, request: Request) -> flyfun_ticket.FlyFunUser:
+    try:
+        return await flyfun_ticket.redeem(ticket, client_key(request))
+    except flyfun_ticket.InvalidTicket:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid ticket"
+        ) from None
+    except flyfun_ticket.TooManySignIns:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many sign-ins, please try again in a minute",
+        ) from None
+    except flyfun_ticket.FlyFunUnavailable:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="FlyFun sign-in is temporarily unavailable",
+        ) from None
+
+
+async def _airline_response(airline_id: int, db: AsyncSession) -> dict:
+    row = (await db.execute(select(airlines).where(airlines.c.airline_id == airline_id))).first()
+    airline_dict = dict(row._mapping)
+    return Airline.model_validate(
+        {
+            **(airline_dict.get("json_data") or {}),
+            "airline_id": airline_dict["airline_id"],
+            "airline_identifier": airline_dict["airline_identifier"],
+        }
+    ).to_json()
+
+
+# Declared before POST /{airline_identifier}, which would take "flyfun" as an identifier
+@router.post("/flyfun", response_model=AirlineCreateResponse, status_code=status.HTTP_200_OK)
+async def flyfun_sign_in(body: FlyFunSignIn, request: Request, db: DbSession):
+    """
+    Sign in with a FlyFun account: the body holds a 60 s ticket that FlyFun issued for
+    boarding, redeemed at FlyFun. Gives the user's airline (the linked one, else their Apple
+    airline, else a new one) and a token for it, as airline/create does with Apple.
+    """
+    _flyfun_on()
+    user = await _redeem(body.ticket, request)
+    airline_id = await airline_link.find_or_make_airline(user, body.airline_name, request, db)
+    if body.airline_name is not None:
+        await airline_link.rename(airline_id, body.airline_name, db)
+    response = await _airline_response(airline_id, db)
+    response["token"] = await token_service.issue_token(airline_id, db)
+    await db.commit()  # airline, link and token together
+    return response
+
+
 @router.get("/{airline_identifier}", response_model=AirlineResponse)
 async def get_airline(
     airline: CurrentAirline,
@@ -198,6 +247,31 @@ async def sign_out(
     return {"status": 1}
 
 
+@router.post("/{airline_identifier}/link", response_model=AirlineResponse)
+async def link_flyfun(
+    body: FlyFunLink, airline: CurrentAirline, request: Request, db: DbSession
+):
+    """
+    Link this airline to a FlyFun account (for people who use Google or email on FlyFun),
+    with the airline's own ffb_ token and a FlyFun ticket. 409 if the airline or the account
+    is linked elsewhere, and nothing changes; an empty airline of the account is replaced.
+    Tokens already issued keep working.
+    """
+    _flyfun_on()
+    if airline.token_id is None:
+        # The old unverified Apple-id Bearer proves nothing: anyone can send one
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Please update the app and sign in again",
+        )
+    user = await _redeem(body.ticket, request)
+    replaced_key = await airline_link.link(airline.airline_id, user, db)
+    await db.commit()
+    if replaced_key is not None:
+        SignatureService.delete_keys(replaced_key)
+    return await _airline_response(airline.airline_id, db)
+
+
 @router.get("/{airline_identifier}/keys")
 async def get_airline_keys(
     airline: CurrentAirline,
@@ -209,13 +283,12 @@ async def get_airline_keys(
     Matches PHP: GET /v1/airline/{airline_identifier}/keys
     Returns an object with 'baseName' and 'publicKey'.
     """
-    # Get apple_identifier from airline data
-    apple_identifier = airline.airline_data.get("apple_identifier") or ""
-    
+    key_name = airline_key_name(airline.airline_data)
+
     # Retrieve or create signature service for this airline
     try:
         # Creating a key pair takes a while: not in the event loop
-        signer = await run_in_threadpool(SignatureService.retrieve_or_create, apple_identifier)
+        signer = await run_in_threadpool(SignatureService.retrieve_or_create, key_name)
     except ValueError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -238,7 +311,7 @@ async def delete_airline(
     stmt = delete(airlines).where(airlines.c.airline_id == airline.airline_id)
     await db.execute(stmt)
     await db.commit()
-    SignatureService.delete_keys(airline.airline_data.get("apple_identifier") or "")
+    SignatureService.delete_keys(airline_key_name(airline.airline_data))
 
     return {
         "status": 1,

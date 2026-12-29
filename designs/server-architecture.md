@@ -45,6 +45,11 @@ core/*.py → Exceptions, localization
 | `USE_PUBLIC_KEY_SIGNATURE` | True | Enable RSA ticket signatures |
 | `APPLE_APP_IDS` | net.ro-z.flyfunboarding | Bundle ids accepted in Apple identity tokens |
 | `LEGACY_AUTH_UNTIL` | none | Last day for unverified (Apple id only) sign-in |
+| `FLYFUN_SIGNIN` | false | Turns on `airline/flyfun` and `airline/{id}/link` (404 while off) |
+| `FLYFUN_URL` | https://weather.flyfun.aero | Where tickets are redeemed; https only unless `DEBUG` |
+| `FLYFUN_APP` | boarding | Ticket audience |
+| `FLYFUN_DB_HOST/PORT/USER/PASSWORD/NAME` | empty | Read-only access to FlyFun's `users` (3 columns). Required with `FLYFUN_SIGNIN` unless `DEBUG`: the lifespan refuses to start (`Settings.flyfun_problems()`) |
+| `LINKED_TOKEN_DAYS` | 90 | Life of a linked airline's tokens |
 | `API_VERSION` | v1 | Builds `api_prefix` → `/api/v1` |
 
 ## Database
@@ -53,8 +58,9 @@ core/*.py → Exceptions, localization
 
 All entity tables follow the same pattern: numeric `_id` (PK), string `_identifier` (UUID, unique), `airline_id` (FK), `json_data` (JSON column), `modified` (timestamp).
 
-- **Airlines** — root entity. `airline_identifier` = SHA1 of `apple_identifier`.
-- **AirlineTokens** — SHA-256 of access tokens, one row per sign-in, `revoked` timestamp. FK to Airlines. The only table not from the PHP schema; created at startup if missing.
+- **Airlines** — root entity. `airline_identifier` = SHA1 of `apple_identifier`, or 40 random hex characters for an airline made by FlyFun sign-in (which has no `apple_identifier` and stores a random `key_name` instead).
+- **AirlineTokens** — SHA-256 of access tokens, one row per sign-in, `revoked` timestamp. FK to Airlines. Not from the PHP schema; created at startup if missing.
+- **AirlineUsers** — the FlyFun user (`user_id`, primary key) of an airline (`airline_id`, unique, FK with cascade), `created`. One airline per user and one user per airline. Created at startup if missing.
 - **Settings** — one-to-one with Airlines. Colors, custom label config.
 - **Aircrafts** — registration, type. FK to Airlines.
 - **Passengers** — names, apple_identifier. FK to Airlines.
@@ -84,7 +90,7 @@ All models extend `BaseJsonModel` which provides PHP-compatible serialization:
 
 ### Key Models
 
-- **Airline** — `airline_name`, `apple_identifier`
+- **Airline** — `airline_name`, `apple_identifier` ("" for a FlyFun airline), `key_name` (never sent). `signing_key_name()` / `signature_service.airline_key_name(json)` give the key files' name: `key_name`, else `apple_identifier`. Use them, never `apple_identifier`, to find keys
 - **Aircraft** — `registration`, `type`
 - **Passenger** — `formatted_name`, `first_name`, `middle_name`, `last_name`, `apple_identifier`
 - **Flight** — `origin` (Airport), `destination` (Airport), `gate`, `flight_number`, `aircraft` (Aircraft), `scheduled_departure_date`
@@ -97,13 +103,22 @@ All models extend `BaseJsonModel` which provides PHP-compatible serialization:
 Authentication is per-route via FastAPI dependency injection (not middleware).
 
 ### CurrentAirline
-Extracts `airline_identifier` from URL path + Bearer token from header. The token is one issued by a verified Sign in with Apple (`ffb_...`, stored hashed in `AirlineTokens`), or, for app versions before that, the airline's `apple_identifier`: only until `LEGACY_AUTH_UNTIL` and only while the airline has no `AirlineTokens` row. Returns `AirlineContext(airline_id, airline_identifier, airline_data, token_id)`. Details in `server/AUTH_EXPLANATION.md`.
+Extracts `airline_identifier` from URL path + Bearer token from header. The token is one issued by a verified Sign in with Apple (`ffb_...`, stored hashed in `AirlineTokens`), or, for app versions before that, the airline's `apple_identifier`: only until `LEGACY_AUTH_UNTIL` and only while the airline has no `AirlineTokens` row. Returns `AirlineContext(airline_id, airline_identifier, airline_data, token_id)`. For an airline linked to a FlyFun user it then runs `airline_link.check_linked_access` (next section). Details in `server/AUTH_EXPLANATION.md`.
+
+### FlyFun sign-in (issue #22)
+The rule: boarding never holds `JWT_SECRET`, the shared database password or a FlyFun login. The app signs in to FlyFun on the weather server, asks it for a 60 s ticket for `boarding` (flyfun-common `designs/app-ticket.md`) and sends only the ticket.
+- **`POST airline/flyfun`** `{ticket, airline_name?}`: `services/flyfun_ticket.redeem` posts it to `FLYFUN_URL/auth/app-ticket/redeem` (httpx, TLS checked, no redirects, no proxy from the environment, 10 s). 200 gives `user_id`, `provider`, `provider_sub`; 401/422 → our 401; anything else (404, 429, 5xx, a redirect, unreachable, an odd body) → 503. Before redeeming: refuse what can't be a ticket, and at most 10 tries per caller a minute (FlyFun allows boarding 60 redeems a minute in all, so one caller must not use them up). A ticket is accepted only in this body, never a URL. Then `airline_link.find_or_make_airline`: the linked airline; else, for an Apple FlyFun account, the unlinked airline `sha1(provider_sub)`; else a new airline (`check_new_airline`, random identifier and key name). Concurrent sign-ins: the link's unique keys decide, the loser rolls back and looks again (a new transaction, since InnoDB's REPEATABLE READ snapshot wouldn't show the winner's rows). Returns the airline and a new `ffb_` token, as `airline/create`.
+- **`POST airline/{id}/link`** `{ticket}`, with the airline's own `ffb_` token (the unverified Apple-id Bearer is refused: anyone can send one). 409 if the airline or the user is linked elsewhere, nothing changed; a user's own airline with no aircraft, passenger, flight or ticket is deleted (with its keys) and replaced. Linking twice to the same user is a no-op. Tokens already issued stay.
+- **Every request on a linked airline** (`check_linked_access`): only an `ffb_` token, issued less than `LINKED_TOKEN_DAYS` ago, counted from the link for tokens older than it (AirlineTokens has no last-used column); and the FlyFun user exists, is approved, and `tokens_valid_after` (rounded up to the second, as flyfun-common) is not after the token's `created`. FlyFun's users unreadable or not configured → 503, except in `DEBUG` where the check is skipped. This covers Apple tokens of a linked airline too: a FlyFun "log out everywhere" ends them.
+- **FlyFun's users** (`services/flyfun_users.py`): a separate engine on `FLYFUN_DB_*`, selecting only `users.id`, `approved`, `tokens_valid_after` (the grant allows nothing else; `test_the_three_column_grant_is_enough`). Times compared as epoch seconds (`UNIX_TIMESTAMP` on our TIMESTAMP columns, FlyFun's naive DATETIME read as UTC).
+- **Cleanup** (`airline_link.delete_orphans`, at startup then daily, a task in the lifespan): deletes the airlines and key files of linked users that no longer exist in FlyFun. Deletes nothing if the users can't be read, if the table looks empty, or if more than max(3, a quarter of the links) would go at once (a wrong `FLYFUN_DB_NAME` would make everyone look deleted). Unapproved users keep their airline.
+- Tests: `tests/test_flyfun_signin.py` against `tests/fake_flyfun.py`, a fake that follows the contract, with FlyFun's `users` as a table in the test database.
 
 ### SystemAuth
 Validates Bearer token matches `settings.SECRET`. Used for admin/system endpoints.
 
 ### No Auth
-`airline/create` and public `boardingpass/` endpoints need no Bearer token. `airline/create` verifies the Apple identity token in its body (`services/apple_identity.py`) and returns a new access token (`services/token_service.py`).
+`airline/create`, `airline/flyfun` and public `boardingpass/` endpoints need no Bearer token. `airline/create` verifies the Apple identity token in its body (`services/apple_identity.py`) and returns a new access token (`services/token_service.py`).
 
 ## Routers (`app/routers/`)
 

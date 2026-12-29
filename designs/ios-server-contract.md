@@ -68,6 +68,21 @@ App side: `InitialSigninView` gets the identity token, `RemoteService.signIn` se
 
 Status codes: 401 invalid identity token, 403 app too old for this airline, 503 Apple unreachable.
 
+**FlyFun sign-in** (server side of issue #22; off until `FLYFUN_SIGNIN`, 404 while off):
+
+```
+POST airline/flyfun
+{ "ticket": "<from FlyFun POST /auth/app-ticket {app: boarding}, 60 s, single use>",
+  "airline_name": "My Airline" }              // optional, as above
+-> airline fields + "token": "ffb_..."        // apple_identifier is "" for an airline made here
+
+POST airline/{airlineIdentifier}/link         // Bearer: the airline's ffb_ token (not the Apple id)
+{ "ticket": "<a new FlyFun ticket>" }
+-> airline fields                              // the current token keeps working
+```
+
+Status codes: 401 bad, expired, reused or other-app ticket; 409 airline or account linked elsewhere (link); 429 too many tries; 503 FlyFun unreachable or refusing for its own reasons. App side: get the ticket through the FlyFun session, but send it, and every call to this server, through a `URLSession` that is **not** flyfun-common's `RollingBearerSession` (it adds the FlyFun Bearer to every host). A linked airline's tokens end after 90 days, or when the FlyFun user is deleted, suspended or logs out everywhere: on 401, ask FlyFun for a new ticket and sign in again.
+
 **Legacy** (app versions up to 3.0): the token is the `apple_identifier` itself, also sent alone to `airline/create`. It stops working for an airline at its first verified sign-in, and for all after `LEGACY_AUTH_UNTIL`. See `server/AUTH_EXPLANATION.md`.
 
 ### Per-Endpoint Auth
@@ -75,6 +90,8 @@ Status codes: 401 invalid identity token, 403 app too old for this airline, 503 
 | Endpoint | Auth | iOS Behavior |
 |----------|------|-------------|
 | `POST airline/create` | **None** (identity token in the body) | `requireAirline: false` — no Authorization header |
+| `POST airline/flyfun` | **None** (FlyFun ticket in the body) | No Authorization header, and never the FlyFun one |
+| `POST airline/{id}/link` | Bearer `ffb_` + ticket in the body | |
 | `GET airline/{id}` | Bearer | Sends `airline.authorizationBearer` |
 | All `aircraft/*`, `passenger/*`, `flight/*`, `ticket/*` | Bearer | Sends `airline.authorizationBearer` |
 | `GET boardingpass/{ticket_id}` (public) | **None** | N/A (opened in browser) |
@@ -153,6 +170,8 @@ Bad:   "2024-06-19T08:00:00"         ← iOS rejects (no timezone)
 
 ```
 POST  airline/create                              → Airline + token
+POST  airline/flyfun                              → Airline + token (FlyFun ticket)
+POST  airline/{airlineIdentifier}/link             → Airline (link to FlyFun)
 POST  airline/{airlineIdentifier}                  → Airline (rename)
 DELETE airline/{airlineIdentifier}/token            → Bool (sign out)
 GET   airline/{airlineIdentifier}                  → Airline
