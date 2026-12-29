@@ -69,8 +69,9 @@ app and its tests on every push touching `app/`, but runs none. The review bot o
 - **Synchronized folders** (`app/flyfunboarding/`, `app/flyfunboardingTests/`): every file in them is
   compiled or copied into its target, so a new file needs no `project.pbxproj` edit, and a stray
   file is built too. Files that must stay out are listed in the folder's exception set
-  (`Info.plist`, `python/` tooling, `secrets.sample.json`). A gitignored file the build phases
-  create (`secrets.json`, `airports.db`) is picked up from the next build of a fresh checkout.
+  (`Info.plist`, the entitlements, `python/` tooling and inputs, `secrets.sample.json`). A
+  gitignored file the build phases create (`secrets.json`, `airports.db`) is only picked up
+  from the next build of a fresh checkout: `/release-ios` checks the archived app for it.
 
 ## Development cycle
 

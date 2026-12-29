@@ -47,10 +47,15 @@
 		42B0A2300000000000000003 /* Exceptions for "flyfunboarding" folder in "flyfunboarding" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				flyfunboarding.entitlements,
 				Info.plist,
+				python/.gitignore,
+				python/airports.csv,
+				python/airports.py,
 				python/Makefile,
 				python/README.md,
-				python/airports.py,
+				python/runways.csv,
+				python/timezones/combined-shapefile.prj,
 				secrets.sample.json,
 			);
 			target = 4269B3E129BBC84C009891C6 /* flyfunboarding */;
