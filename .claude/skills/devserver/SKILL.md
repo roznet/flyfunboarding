@@ -53,9 +53,12 @@ manual `git worktree add`, copy them from the main checkout.
   yourself, never print the file, and don't read `.env.secrets` at all.
 - **Local database only.** Check the host without printing anything else:
   ```bash
-  grep -E '^DB_HOST=' "$PROJECT_ROOT/server/.env"
+  grep -E '^DB_HOST=' "$PROJECT_ROOT/server/.env"; echo "DB_HOST in env: ${DB_HOST:-unset}"
+  grep -c '^DB_HOST=' "$PROJECT_ROOT/server/.env.secrets"   # a count only, never the line
   ```
-  Anything but `localhost` or `127.0.0.1` → stop and say so. The dev server and the tests
+  `.env.secrets` and the environment win over `.env` (`server/app/config.py`). A host other
+  than `localhost` or `127.0.0.1`, or a non-zero count in `.env.secrets` → stop and say so.
+  No `DB_HOST` anywhere is fine: the default is `localhost`. The dev server and the tests
   write to that database (the tests create airlines and delete them).
 - MySQL must be running: `mysqladmin ping -h 127.0.0.1` (or `brew services list | grep mysql`).
   Not running → tell the user; don't start or change it yourself.
@@ -87,6 +90,17 @@ tmux has-session -t boarding 2>/dev/null && tmux display-message -t boarding -p 
 
 `/devserver stop`: kill the session if it exists, say which checkout it was serving, stop.
 
+Then check that nothing else holds the port. Weather's `wb-https` and forms' `flightforms`
+also use 8443 on this Mac:
+
+```bash
+lsof -nP -iTCP:8443 -sTCP:LISTEN
+```
+
+A listener that isn't this repo's `boarding` session (just killed, or kept above) → stop and
+name it (command, pid, its working directory with `lsof -p <pid> | grep cwd`). Otherwise the
+health check in Step 6 could be answered by the other app.
+
 ## Step 5 — Certificates
 
 ```bash
@@ -101,12 +115,15 @@ Either missing → tell the user and stop. Never copy or print the key.
 
 ```bash
 tmux new-session -d -s boarding -c "$PROJECT_ROOT/server"
-tmux send-keys -t boarding "$PY -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8443 --ssl-certfile $SSL_CERT --ssl-keyfile $SSL_KEY" Enter
-sleep 3; curl -s https://localhost.ro-z.me:8443/health; echo
+tmux send-keys -t boarding "$PY -m uvicorn app.main:app --reload --host ::1 --port 8443 --ssl-certfile $SSL_CERT --ssl-keyfile $SSL_KEY" Enter
+sleep 3; curl -s --ipv6 https://localhost.ro-z.me:8443/health; echo
 tmux capture-pane -t boarding -p | tail -15
 ```
 
-`127.0.0.1`, not `0.0.0.0`: the simulator runs on this Mac, nothing else needs it. The health
+`::1`, the IPv6 loopback, never `0.0.0.0` or `::`: the simulator runs on this Mac and nothing
+else needs it. `localhost.ro-z.me` resolves to both `127.0.0.1` and `::1`, and macOS and iOS
+try `::1` first without reliably falling back, so a server on `127.0.0.1` alone looks down to
+the app while `curl` (which falls back) says it is up. Same choice as flyfun-weather. The health
 call must answer; otherwise show the pane's last lines (a missing secret is named at
 startup, `app/main.py` lifespan).
 

@@ -15,7 +15,7 @@ script is copied over.
 | `scripts/stage_labels.py` | All the logic (standard library only). Copy of flyfun-weather's `scripts/ops/stage_labels.py` |
 | `scripts/test_stage_labels.py` | Its tests: `python3 -m pytest -q scripts/test_stage_labels.py` from the repo root, needs only pytest. CI: `scripts-tests.yml` |
 | `.github/workflows/stage-labels.yml` | Runs `stage_labels.py event` on issue opened, issue comment, PR opened / pushed / drafted / closed |
-| `.github/workflows/claude-code-review.yml`, last step | Sets the PR `to-review` once the bot's review is posted |
+| `.github/workflows/claude-code-review.yml`, job `stage-label` | Sets the PR `to-review` once the bot's review is posted |
 | `implement-issue`, `process-review`, `land-pr` | Set `implementing` at branch time, `to-land`, `question`, `mac` and a follow-up's `to-start` |
 
 In short: issues read `to-plan` → `to-start` → `implementing`; PRs read `working` /
@@ -36,6 +36,9 @@ Outside the script:
 - The workflow skips pull requests from forks (`head.repo.full_name == github.repository`):
   their token is read-only, so the run would only fail. Issue events have no fork.
 - The repo is public, so plan mode's anonymous reads work in a cloud session.
+- The `to-review` step is a job of its own after the review (`needs: claude-review`), with a
+  fresh checkout and no `id-token`: in weather it is the last step of the review job, where
+  the model had a writable checkout just before repo code runs. Worth porting back.
 - Actions are pinned by commit, with the version in a comment, and checkouts don't keep the
   token (`persist-credentials: false`).
 

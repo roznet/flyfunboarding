@@ -66,11 +66,25 @@ jobs:
               }
             }
 
-      # The review is posted: the PR now has a fresh review on its head, so it reads
-      # `to-review` (the push that triggered this round set it `working`). Rules:
-      # designs/stage-labels.md.
+  # The review is posted: the PR now has a fresh review on its head, so it reads
+  # `to-review` (the push that triggered this round set it `working`). Rules:
+  # designs/stage-labels.md. A job of its own: the review job above gives the model a
+  # writable checkout and an OIDC token, so no repo code runs there after it.
+  stage-label:
+    needs: claude-review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: scripts/stage_labels.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Stage label to-review
-        if: success()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
