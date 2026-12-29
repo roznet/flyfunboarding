@@ -27,7 +27,7 @@ from app.database.tables import (
 )
 from app.services import flyfun_users
 from app.services.flyfun_ticket import FlyFunUser
-from app.services.signature_service import SignatureService, airline_key_name
+from app.services.signature_service import KEY_NAME_PREFIX, SignatureService, airline_key_name
 
 logger = logging.getLogger(__name__)
 
@@ -136,7 +136,7 @@ async def _new_airline(name: str, db: AsyncSession) -> int:
     result = await db.execute(
         insert(airlines).values(
             airline_identifier=secrets.token_hex(20),  # same shape as sha1 hex
-            json_data={"airline_name": name, "key_name": secrets.token_hex(16)},
+            json_data={"airline_name": name, "key_name": KEY_NAME_PREFIX + secrets.token_hex(16)},
         )
     )
     return result.inserted_primary_key[0]
@@ -212,6 +212,11 @@ async def link(airline_id: int, user: FlyFunUser, db: AsyncSession) -> str | Non
     replaced = None
     other = await airline_of_user(user.user_id, db)
     if other is not None:
+        # Lock it first: an aircraft or passenger added meanwhile (FK to this row) waits, so
+        # "empty" stays true until it is deleted
+        await db.execute(
+            select(airlines.c.airline_id).where(airlines.c.airline_id == other).with_for_update()
+        )
         if not await is_empty(other, db):
             raise HTTPException(status.HTTP_409_CONFLICT, "This account already has an airline")
         replaced = await delete_airline(other, db)
@@ -225,12 +230,23 @@ async def link(airline_id: int, user: FlyFunUser, db: AsyncSession) -> str | Non
 # --- Airlines of deleted FlyFun users -----------------------------------------------------
 
 
-async def delete_orphans(db: AsyncSession) -> int:
+# FlyFun user id -> when this process first saw it missing (time.time()). In memory: a
+# restart starts the wait again, which only delays a deletion.
+_missing_since: dict[str, float] = {}
+CONFIRM_AFTER = 20 * 3600  # a user must still be missing on the next daily run
+
+
+async def delete_orphans(db: AsyncSession, now: float | None = None) -> int:
     """
-    Delete the airlines (data and key files) of FlyFun users that no longer exist. Deletes
-    nothing if FlyFun's users can't be read, look empty, or if too many would go at once
-    (a wrong FLYFUN_DB_NAME would make every user look deleted). Returns how many went.
+    Delete the airlines (data and key files) of FlyFun users that no longer exist, once
+    they have been missing on two runs at least CONFIRM_AFTER apart. Losing an airline's
+    keys can't be undone, so this deletes nothing when the answer looks wrong:
+    - FlyFun's users can't be read, or the table looks empty;
+    - none of our linked users is there (a wrong FLYFUN_DB_NAME, another app's users);
+    - more than a quarter of the links (at least one) would go at once.
+    Returns how many went.
     """
+    now = time.time() if now is None else now
     links = (await db.execute(select(airline_users.c.airline_id, airline_users.c.user_id))).all()
     if not links:
         return 0
@@ -238,17 +254,25 @@ async def delete_orphans(db: AsyncSession) -> int:
         total, found = await flyfun_users.existing_ids([row.user_id for row in links])
     except flyfun_users.FlyFunUsersUnavailable:
         return 0
-    if total == 0:
-        logger.error("FlyFun users table looks empty: no airline deleted")
+    if total == 0 or not found:
+        logger.error("FlyFun users look empty or unrelated: no airline deleted")
         return 0
-    gone = [row.airline_id for row in links if row.user_id not in found]
-    if len(gone) > max(3, len(links) // 4):
+    missing = [row for row in links if row.user_id not in found]
+    for key in [key for key in _missing_since if key in found]:
+        del _missing_since[key]  # back (or never really gone)
+    if len(missing) > max(1, len(links) // 4):
         logger.error(
             "%d of %d linked airlines have no FlyFun user: too many, none deleted",
-            len(gone),
+            len(missing),
             len(links),
         )
         return 0
+    gone = []
+    for row in missing:
+        first_seen = _missing_since.setdefault(row.user_id, now)
+        if now - first_seen >= CONFIRM_AFTER:
+            gone.append(row.airline_id)
+            del _missing_since[row.user_id]
     for airline_id in gone:
         key_name = await delete_airline(airline_id, db)
         await db.commit()

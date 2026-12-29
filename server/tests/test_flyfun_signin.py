@@ -7,6 +7,7 @@ import asyncio
 import logging
 import re
 import secrets
+import time
 import uuid
 
 import pytest
@@ -39,6 +40,8 @@ async def flyfun(monkeypatch, tmp_path, client):
     fake = FakeFlyFun(engine.begin)
     monkeypatch.setattr(flyfun_ticket, "transport", fake.transport())
     flyfun_ticket.redeem_calls._events.clear()
+    flyfun_ticket.refused_tickets._events.clear()
+    airline_link._missing_since.clear()
     yield fake
     await flyfun_users.dispose()
 
@@ -123,7 +126,7 @@ async def test_new_user_gets_a_new_airline_with_random_names(client, api, flyfun
     stored = await json_of(airline["airline_id"])
     assert "apple_identifier" not in stored
     key_name = stored["key_name"]
-    assert re.fullmatch(r"[0-9a-f]{32}", key_name) and user not in key_name
+    assert re.fullmatch(r"ffb-[0-9a-f]{32}", key_name) and user not in key_name
     assert (await link_row(airline["airline_id"])).user_id == user
 
     # Its key files are named after key_name, and it can issue and verify tickets
@@ -286,7 +289,7 @@ async def test_unapproved_or_signed_out_users_get_no_ticket_redeemed(client, api
     await sign_in(client, api, ticket, expect=401)
 
 
-@pytest.mark.parametrize("answer", [404, 429, 500, 502, 302])
+@pytest.mark.parametrize("answer", [404, 422, 429, 500, 502, 302])
 async def test_flyfun_trouble_is_503_not_401(client, api, flyfun, answer):
     flyfun.answer = answer
     await sign_in(client, api, flyfun.ticket(await flyfun.add_user()), expect=503)
@@ -318,10 +321,30 @@ async def test_an_odd_apple_id_matches_nothing(client, api, flyfun):
     assert airline["apple_identifier"] == ""
 
 
+async def test_refused_tickets_per_caller_are_limited(client, api, flyfun):
+    for _ in range(3):
+        await sign_in(client, api, "fake.unknown-" + secrets.token_hex(8), expect=401)
+    calls = flyfun.redeem_calls
+    await sign_in(client, api, flyfun.ticket(await flyfun.add_user()), expect=429)
+    assert flyfun.redeem_calls == calls  # FlyFun's own limit isn't spent
+
+
 async def test_tries_per_caller_are_limited(client, api, flyfun):
     for _ in range(10):
-        await sign_in(client, api, "fake.unknown-" + secrets.token_hex(8), expect=401)
+        await sign_in(client, api, flyfun.ticket(await flyfun.add_user()))
     await sign_in(client, api, flyfun.ticket(await flyfun.add_user()), expect=429)
+
+
+async def test_key_names_of_flyfun_airlines_cant_be_taken_by_an_apple_id(client, api, flyfun):
+    airline = await sign_in(client, api, flyfun.ticket(await flyfun.add_user()))
+    key_name = (await json_of(airline["airline_id"]))["key_name"]
+    response = await client.post(
+        f"{api}/airline/create", json={"apple_identifier": key_name, "airline_name": "X"}
+    )
+    assert response.status_code == 422
+    user = await flyfun.add_user(provider="apple", provider_sub=key_name)
+    other = await sign_in(client, api, flyfun.ticket(user))
+    assert other["apple_identifier"] == "" and other["airline_id"] != airline["airline_id"]
 
 
 async def test_the_ticket_is_never_taken_from_the_url(client, api, flyfun):
@@ -571,9 +594,17 @@ async def only_these_links(flyfun):
     yield
 
 
-async def cleanup():
+async def cleanup(now=None):
     async with AsyncSessionLocal() as db:
-        return await airline_link.delete_orphans(db)
+        return await airline_link.delete_orphans(db, now)
+
+
+async def cleanup_twice():
+    """Two daily runs: a missing user is only deleted when the second one confirms it."""
+    now = time.time()
+    first = await cleanup(now)
+    assert first == 0
+    return await cleanup(now + airline_link.CONFIRM_AFTER)
 
 
 async def test_cleanup_deletes_airlines_of_deleted_users(client, api, flyfun, only_these_links):
@@ -588,7 +619,9 @@ async def test_cleanup_deletes_airlines_of_deleted_users(client, api, flyfun, on
     key_name = (await json_of(gone["airline_id"]))["key_name"]
     await flyfun.delete_user(gone_user)
 
-    assert await cleanup() == 1
+    assert await cleanup() == 0  # first seen missing
+    assert await json_of(gone["airline_id"]) is not None
+    assert await cleanup(time.time() + airline_link.CONFIRM_AFTER) == 1
     assert await json_of(gone["airline_id"]) is None
     assert not (settings.KEYS_PATH / f"{key_name}.pem").exists()
     assert await json_of(kept["airline_id"]) is not None
@@ -598,7 +631,7 @@ async def test_cleanup_keeps_unapproved_users(client, api, flyfun, only_these_li
     user = await flyfun.add_user()
     airline = await sign_in(client, api, flyfun.ticket(user))
     await flyfun.set_user(user, approved=False)
-    assert await cleanup() == 0
+    assert await cleanup_twice() == 0
     assert await json_of(airline["airline_id"]) is not None
 
 
@@ -611,7 +644,7 @@ async def test_cleanup_deletes_nothing_if_users_look_empty(
         return 0, set()
 
     monkeypatch.setattr(flyfun_users, "existing_ids", empty)
-    assert await cleanup() == 0
+    assert await cleanup_twice() == 0
     assert await json_of(airline["airline_id"]) is not None
 
 
@@ -621,7 +654,7 @@ async def test_cleanup_deletes_nothing_if_users_unreadable(
     airline = await sign_in(client, api, flyfun.ticket(await flyfun.add_user()))
     monkeypatch.setattr(settings, "FLYFUN_DB_NAME", "no_such_db")
     await flyfun_users.dispose()
-    assert await cleanup() == 0
+    assert await cleanup_twice() == 0
     assert await json_of(airline["airline_id"]) is not None
 
 
@@ -630,9 +663,40 @@ async def test_cleanup_deletes_nothing_if_too_many_would_go(client, api, flyfun,
     airlines_ = [await sign_in(client, api, flyfun.ticket(user)) for user in users]
     for user in users[:4]:
         await flyfun.delete_user(user)
-    assert await cleanup() == 0
+    assert await cleanup_twice() == 0
     for airline in airlines_:
         assert await json_of(airline["airline_id"]) is not None
+
+
+async def test_cleanup_deletes_nothing_if_none_of_our_users_is_there(
+    client, api, flyfun, only_these_links
+):
+    users = [await flyfun.add_user() for _ in range(4)]
+    airlines_ = [await sign_in(client, api, flyfun.ticket(user)) for user in users]
+    await flyfun.add_user()  # the table isn't empty, but holds none of ours
+    for user in users:
+        await flyfun.delete_user(user)
+    assert await cleanup_twice() == 0
+    for airline in airlines_:
+        assert await json_of(airline["airline_id"]) is not None
+
+
+async def test_cleanup_forgets_a_user_who_comes_back(client, api, flyfun, only_these_links):
+    users = [await flyfun.add_user() for _ in range(4)]
+    airlines_ = [await sign_in(client, api, flyfun.ticket(user)) for user in users]
+    now = time.time()
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE users SET id = CONCAT(id, 'x') WHERE id = :id"), {"id": users[0]}
+        )
+    assert await cleanup(now) == 0
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE users SET id = :id WHERE id = CONCAT(:id, 'x')"), {"id": users[0]}
+        )
+    assert await cleanup(now + 1) == 0
+    assert await cleanup(now + airline_link.CONFIRM_AFTER) == 0
+    assert await json_of(airlines_[0]["airline_id"]) is not None
 
 
 # --- Logs --------------------------------------------------------------------------------
