@@ -3,7 +3,7 @@
 iOS app (`app/`, SwiftUI) and its server (`server/`, FastAPI + MySQL, https://boarding.flyfun.aero)
 to issue joke boarding passes for private flights, with Apple Wallet passes. Public repo.
 
-Start with `designs/INDEX.md`. The three live docs are `server-architecture.md`,
+Start with `designs/INDEX.md`. The live docs are `server-architecture.md`, `ios-app.md`,
 `ios-server-contract.md` and `deployment.md`; the others are history of the PHP migration.
 
 ## Layout
@@ -12,12 +12,11 @@ Start with `designs/INDEX.md`. The three live docs are `server-architecture.md`,
 |---|---|
 | `app/flyfunboarding/Source/` | App code. Server calls are all in `RemoteService.swift` |
 | `app/flyfunboardingTests/` | Unit tests, and `serverContractTests` (opt-in, needs a local server) |
-| `app/flyfunairports/` | Second, unreleased app in the same project |
 | `app/appstore/` | App Store description and privacy text |
 | `server/app/`, `server/tests/` | The API and its tests |
 | `images/` | Wallet pass images, mounted by the server's container (not baked in the image) |
 | `release-notes/` | App Store "What's New", one `ios-X.Y.txt` per version |
-| `scripts/` | Release tooling (`asc.py`, `bump_version.py`, `check_app_resources.py`), `check_pbxproj.py`, `stage_labels.py` |
+| `scripts/` | Release tooling (`asc.py`, `bump_version.py`, `check_app_resources.py`), `stage_labels.py` |
 
 ## Build and test
 
@@ -72,8 +71,11 @@ app and its tests on every push touching `app/`, but runs none. The review bot o
   file instead: the server runs and `/health` is fine, but passes lose the airport names.
 - **Secrets**: never in `environment:` of the compose file, never printed.
 - **Never commit real user data**: passenger names, Apple ids, tickets. Fixtures are invented.
-- `project.pbxproj` has no synchronized folders: a new Swift file has to be added by hand
-  (`scripts/check_pbxproj.py` checks it).
+- **Synchronized folders** (`app/flyfunboarding/`, `app/flyfunboardingTests/`): every file in them is
+  compiled or copied into its target, so a new file needs no `project.pbxproj` edit, and a stray
+  file is built too. Files that must stay out are listed in the folder's exception set
+  (`Info.plist`, `python/` tooling, `secrets.sample.json`). A gitignored file the build phases
+  create (`secrets.json`, `airports.db`) is picked up from the next build of a fresh checkout.
 
 ## Development cycle
 
