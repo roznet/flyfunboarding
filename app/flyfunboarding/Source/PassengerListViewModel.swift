@@ -40,20 +40,17 @@ class PassengerListViewModel : ObservableObject {
 
     func retrievePassengers() {
         if self.syncWithRemote {
-            RemoteService.shared.retrievePassengerList() {
-                passengers in
-                DispatchQueue.main.async {
-                    self.passengers = passengers?.sorted(by: { $0.moreRecent(than: $1) }) ?? []
-                }
+            ErrorReporter.run {
+                let passengers = try await RemoteService.shared.retrievePassengerList()
+                self.passengers = passengers.sorted(by: { $0.moreRecent(than: $1) })
             }
         }
     }
     
     func add(passenger: Passenger, completion: @escaping (Passenger?) -> Void) {
-        RemoteService.shared.registerPassenger(passenger: passenger) {
-            _ in
-            // Does not matter if failed or not, just retrieve
-            self.retrievePassengers()
+        ErrorReporter.run {
+            defer { self.retrievePassengers() }
+            completion(try await RemoteService.shared.registerPassenger(passenger: passenger))
         }
     }
     

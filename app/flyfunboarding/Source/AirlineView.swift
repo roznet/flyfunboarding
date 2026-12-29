@@ -88,7 +88,7 @@ struct AirlineView: View {
     }
     
     func signOut() {
-        RemoteService.shared.signOut()
+        Task { await RemoteService.shared.signOut() }
         self.accountModel.signedIn = .notSignedIn
     }
 }

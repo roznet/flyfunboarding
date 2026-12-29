@@ -31,7 +31,37 @@ Notes for agents working in `app/`. The 4.0 rewrite (issue #23) lands in several
   folder; `samples/test_signature.json` (gitignored) too. The app's `Preview Content` keeps
   the preview samples, which are development assets and stay out of release builds.
 
+## Server calls
+
+All in `Source/RemoteService.swift`, one `async throws` method per endpoint
+(`designs/ios-server-contract.md` has the routes and JSON).
+
+- **Errors**: every failure throws a `RemoteError` (`notSignedIn`, `invalidRequest`,
+  `unreachable`, `sessionExpired`, `server(status:)`, `unexpectedResponse`) whose
+  `localizedDescription` is for the user. Nothing returns nil or false on failure any more.
+- **Showing them**: callers wrap a call in `ErrorReporter.run { ... }`, which runs the block on
+  the main actor (so it can update the UI after `await`, no `DispatchQueue.main`) and gives a
+  thrown error to `ErrorReporter.shared`; `MainView` shows it as one alert. A screen that has its
+  own failure state (sign in, ticket scan) catches the error itself. The scanner shows "Invalid
+  ticket" only when the server refused the signature; offline it says why instead.
+- **Session expiry** stays in RemoteService: a 401, or a 404 on the airline itself, for a
+  request sent with the current token clears the token (`isSessionExpired`) and throws
+  `sessionExpired`; `AccountModel` then shows the sign in screen.
+- **Injected**: `RemoteService(baseUrl:store:session:)`. `store` is a `RemoteSessionStore`
+  (`SharedSettingsStore`, i.e. `Settings.shared`, in the app); `session` is the service's own
+  `URLSession`, never `.shared` (see Packages). `RemoteService.shared` and `ErrorReporter.shared`
+  are still singletons: the screens PR moves them into the environment.
+- **Tests**: `RemoteServiceTests` runs each call against `FakeServer`, a `URLProtocol` on an
+  ephemeral session that answers by "METHOD /path" and records the request, with a
+  `MemoryStore` instead of the keychain. They check method, path, Bearer header, body keys,
+  decoding, and each `RemoteError`. `serverContractTests` makes the same calls on a real local
+  server (opt-in, `FFB_CONTRACT`).
+
 ## CI
 
-`ios-build.yml` compiles the app and its tests (`build-for-testing`) on every push touching
-`app/`. It runs no test yet.
+`ios-build.yml`, on every push touching `app/`: builds the app and its tests
+(`build-for-testing`), then runs the unit tests on an iPhone simulator, unsigned
+(`test-without-building`), and prints the counts. The contract test is skipped there.
+Before the build it creates `secrets.json` from the sample (a synchronized folder only copies
+files that exist when the build starts) and empty time zone files. `signatureTests` uses
+`signature_fixture.json`, an invented key pair whose private key was discarded.

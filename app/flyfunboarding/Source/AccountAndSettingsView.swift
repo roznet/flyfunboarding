@@ -134,7 +134,7 @@ struct AccountAndSettingsView: View {
     }
     
     func signOut() {
-        RemoteService.shared.signOut()
+        Task { await RemoteService.shared.signOut() }
     }
     func update() {
         Logger.ui.info("Update name")
@@ -142,11 +142,9 @@ struct AccountAndSettingsView: View {
     }
     
     func deleteAction() {
-        RemoteService.shared.deleteCurrentAirline() {
-            success in
-            if success {
-                Settings.shared.currentAirline = nil
-            }
+        ErrorReporter.run {
+            try await RemoteService.shared.deleteCurrentAirline()
+            Settings.shared.currentAirline = nil
         }
     }
 }

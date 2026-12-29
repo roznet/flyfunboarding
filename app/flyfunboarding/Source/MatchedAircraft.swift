@@ -43,13 +43,10 @@ class MatchedAircraft : ObservableObject {
         }
     }
     func retrieveAircrafts() {
-        RemoteService.shared.retrieveAircraftList() { found in
-            if let aircrafts = found {
-                DispatchQueue.main.async {
-                    self.aircrafts = aircrafts
-                    self.suggestions = aircrafts
-                }
-            }
+        ErrorReporter.run {
+            let aircrafts = try await RemoteService.shared.retrieveAircraftList()
+            self.aircrafts = aircrafts
+            self.suggestions = aircrafts
         }
     }
     func shouldAutocomplete(_ text : String) -> Bool {

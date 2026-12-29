@@ -110,11 +110,16 @@ struct InitialSigninView: View {
         }
         self.signInFailed = false
         let name = Airline.nameToSend(typed: self.airlineName, suggested: Settings.shared.airlineName)
-        RemoteService.shared.signIn(identityToken: identityToken, nonce: self.nonce, airlineName: name){
-            airline in
-            DispatchQueue.main.async {
+        let nonce = self.nonce
+        Task { @MainActor in
+            do {
                 // success: Settings notifies AccountModel, which shows the airline
-                self.signInFailed = (airline == nil)
+                try await RemoteService.shared.signIn(identityToken: identityToken, nonce: nonce, airlineName: name)
+                self.signInFailed = false
+            }catch{
+                // the screen says sign in failed; the reason goes in the alert
+                self.signInFailed = true
+                ErrorReporter.shared.report(error)
             }
         }
     }

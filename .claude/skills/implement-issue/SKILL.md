@@ -143,8 +143,9 @@ Commands are in `CLAUDE.md`, "Build and test".
   (`designs/ios-server-contract.md`, last section). It must show 1 passed, not 1 skipped.
 - **Boarding pass touched:** look at the page from a local server; the Wallet pass can only
   be checked on a device, so it goes in the checklist.
-- **No Xcode (cloud), app touched: get CI to compile it before opening the PR.**
-  `ios-build.yml` compiles the app and its tests on every push touching `app/`. The review
+- **No Xcode (cloud), app touched: get CI to compile and test it before opening the PR.**
+  `ios-build.yml` compiles the app and runs its unit tests on every push touching `app/`
+  (counts in the "Test counts" step's log). The review
   bot only runs on PRs, so pushing the branch first costs no review round.
   1. Re-read every Swift file you touched.
   2. Commit as in Step 5, push the branch, then wait for the `build` check with a

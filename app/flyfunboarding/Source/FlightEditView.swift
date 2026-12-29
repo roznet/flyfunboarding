@@ -116,19 +116,13 @@ struct FlightEditView: View {
             self.ticketListViewModel.retrieveTickets()
         }
     }
-    private func remoteCompletion(flight : Flight?, mode : FlightViewModel.Mode) {
-        if let f = flight {
-            // update in case we get a new identifier
-            Logger.ui.info( mode == .edit ? "Amended \(f)" : "Scheduled \(f)")
-            DispatchQueue.main.async {
-                self.flightModel.flight = f
-                self.flightModel.mode = .edit
-                NotificationCenter.default.post(name: .flightModified, object: nil)
-            }
-        }else{
-            Logger.ui.error("Failed to schedule flight")
-        }
-        
+    @MainActor
+    private func remoteCompletion(flight f : Flight, mode : FlightViewModel.Mode) {
+        // update in case we get a new identifier
+        Logger.ui.info( mode == .edit ? "Amended \(f)" : "Scheduled \(f)")
+        self.flightModel.flight = f
+        self.flightModel.mode = .edit
+        NotificationCenter.default.post(name: .flightModified, object: nil)
     }
     func swapAirports() {
         let save = self.flightModel.origin
@@ -138,25 +132,24 @@ struct FlightEditView: View {
     }
     func scheduleOrAmend() {
         let newFlight = self.flightModel.flight
-        switch self.flightModel.mode {
-        case .edit:
-            RemoteService.shared.amendFlight(flight: newFlight){ self.remoteCompletion(flight: $0, mode: .edit) }
-        case .create:
-            RemoteService.shared.scheduleFlight(flight: newFlight.asNewFlight){ self.remoteCompletion(flight: $0, mode: .create) }
+        let mode = self.flightModel.mode
+        ErrorReporter.run {
+            switch mode {
+            case .edit:
+                self.remoteCompletion(flight: try await RemoteService.shared.amendFlight(flight: newFlight), mode: .edit)
+            case .create:
+                self.remoteCompletion(flight: try await RemoteService.shared.scheduleFlight(flight: newFlight.asNewFlight), mode: .create)
+            }
         }
     }
     
     func delete() {
         Logger.ui.info("Delete flight")
-        RemoteService.shared.deleteFlight(flight: self.flightModel.flight){
-            result in
-            if result {
-                DispatchQueue.main.async {
-                    NotificationCenter.default.post(name: .flightModified, object: nil)
-                    self.dismiss()
-                }
-            }
-                    
+        let flight = self.flightModel.flight
+        ErrorReporter.run {
+            try await RemoteService.shared.deleteFlight(flight: flight)
+            NotificationCenter.default.post(name: .flightModified, object: nil)
+            self.dismiss()
         }
     }
 }

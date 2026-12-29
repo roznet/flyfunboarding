@@ -1,0 +1,7 @@
+{
+  "id": "fixture",
+  "signature": "Sal1usPGWQQkneapMc3zokFrS9eHBY9fhi2h/3gfAcBff+mp1c0RgHGBGZJVDnU+kbZAAVVcAwOs+5xV0lvXYX4qvtGP+CqBhx66OqNdapzOolc3U1UPWkvm2sVGtZ8sJ1mGKdDyKvAcgVYpMil2+vfJkqVuSOwTkLlwCCuADjo/kYGMthM7e9o2URAB2lcSbRL5VUKWyNlbYqHBUV4n2gOTubELE9KOjmx2iAZ0WnFXgfPSALl8t6WYimGN0LruqWqkj2XWrM6U+Ib8FWvtZkjhwsmUl21wUxQMbtDPsmT72hnNP1tN5LixnhjJiTgk5B9bCXaLmotRF+BC24bF+g==",
+  "verified": true,
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAo/AvWDA9eIu1WM0S3UHR\nDPRMQRk6y/DuxehLGpiAqNXJZ/1UDfHUXzRpdqWXfQVmaZ0wWvlALQKXyrPIGpzF\n7eIaa/ZBTI+r6uRQRiTD5Cb8ldt2ZLtOTxR3P3xzu5uxsL1t6v8vn6BsVs7zXQIe\nACaVsKYV2RlgP5GjhCzuZtCmeldOK17D6/i3VyZzajz7gN6XKmfkf7K0tWAQdpjo\niwyGAwolG9LSDgXnZ0r5+rrqYLA21siMn1fttraF/AntOBFNZUIWZDJGn6NasT4X\n7w8aqdN7ddnzUFDGlo5ByhOiqzSI6Kklo3Sivqrr2ukm/V3vtSK6JAQie51dwBLT\n6wIDAQAB\n-----END PUBLIC KEY-----\n",
+  "data": "Invented test data, signed by a throwaway key"
+}
