@@ -32,6 +32,29 @@ Notes for agents working in `app/`. The 4.0 rewrite (issue #23) lands in several
   folder; `samples/test_signature.json` (gitignored) too. The app's `Preview Content` keeps
   the preview samples, which are development assets and stay out of release builds.
 
+## Packages
+
+Pinned in `Package.resolved`; `rzflight` and `rzutils` follow their default branch, so an
+update is a new pin (Xcode: File > Packages > Update to Latest), reviewed like code.
+
+| Package | For |
+|---|---|
+| `rzutils` (RZUtils, RZUtilsSwift, RZUtilsSwiftUI, RZData) | settings storage (`@UserStorage`, keychain), logging |
+| `rzflight` (RZFlight, with FMDB, KDTree) | airports from `airports.db`, nearest airport |
+| `rzexternal` (RZExternalUniversal) | `RZShapeFile`, the time zone of an airport from `python/timezones/`. Kept: rzflight has no time zone lookup |
+| `flyfun-common` (FlyFunCommon), exact version | FlyFun sign-in and shared models, from #22 on. Needs iOS 18.6, the app's target |
+| `CodeScanner` | the ticket scanner |
+
+- `SwiftUIKit` was dropped in 4.0: its only use was the contact picker, now
+  `Source/ContactPicker.swift` (an empty view controller that presents
+  `CNContactPickerViewController`, which shows nothing as a SwiftUI sheet's content).
+- The keychain workaround in `Settings.signedIn` (delete before writing the access token) went
+  with rzutils `26465b7`, which fixed in-place keychain updates.
+- **FlyFun's session must not reach the boarding server.** flyfun-common's
+  `RollingBearerSession` adds the FlyFun Bearer token to every request, whatever the host, so
+  `RemoteService` keeps its own `URLSession` (flyfun-common `designs/app-ticket.md`, "What the
+  app must do").
+
 ## Server calls
 
 All in `Source/RemoteService.swift`, one `async throws` method per endpoint

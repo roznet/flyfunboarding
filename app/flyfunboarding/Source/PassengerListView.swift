@@ -27,7 +27,6 @@
 
 import SwiftUI
 import Contacts
-import SwiftUIKit
 import OSLog
 
 struct PassengerListView: View {
@@ -38,7 +37,7 @@ struct PassengerListView: View {
     
     var body: some View {
         ZStack {
-            ContactPicker(showPicker: $showPicker, onSelectContact: selectedContact)
+            ContactPicker(isPresented: $showPicker, onSelect: selectedContact)
             NavigationStack {
                 List(passengerListViewModel.passengers) { passenger in
                     NavigationLink(value: passenger) {
