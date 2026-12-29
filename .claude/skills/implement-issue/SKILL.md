@@ -67,8 +67,9 @@ Detect, don't assume, and remember the answers for the brief:
    (`jq -r '.pins[]|"\(.identity) \(.location) \(.state.revision)"'` lists them). The sibling
    checkouts in `~/Developer/public` may be newer than the pins. Never call an API from memory.
 6. **A real product choice the plan leaves open, attended:** give a 5-line plan (what you'll
-   change, the 1–3 choices that are theirs, your recommendation) and wait. Unattended: take
-   the conservative option and flag it in the brief.
+   change, the 1–3 choices that are theirs, your recommendation) and wait; while waiting,
+   `python3 scripts/stage_labels.py flag <n> question`, and `unflag` once answered.
+   Unattended: take the conservative option and flag it in the brief.
 
 ## Step 2 — Branch
 
@@ -77,6 +78,11 @@ Detect, don't assume, and remember the answers for the brief:
   `EnterWorktree` copies the gitignored files the build needs (`.worktreeinclude`); for a
   manual `git worktree add`, copy them yourself. Branch from `origin/main`.
 - Re-check HEAD and branch before every commit.
+- Mark the issue as taken: `python3 scripts/stage_labels.py issue <n> implementing`. The
+  PR-opened Action does this too; doing it at branch time stops a second session starting the
+  same issue (`designs/stage-labels.md`). **Exit 3** means `gh` cannot write here (cloud): set
+  the issue's labels to the printed `labels` list with the GitHub tools now. If you can't, say
+  the label step is not done in your next message, not only in the brief.
 
 ## Step 3 — Implement
 
@@ -178,6 +184,11 @@ Anything you could not run is **unverified**, and the brief says so.
   `-F body=@file` reads the file; `-f` would send the literal path. Assign roznet
   (`gh api repos/roznet/flyfunboarding/issues/<pr>/assignees -f 'assignees[]=roznet'`).
   Don't request roznet's review: the PR is authored as roznet and GitHub refuses it.
+- **Stage labels** take care of themselves from here (`designs/stage-labels.md`): the Action
+  sets the PR `to-review` (or `working` for a draft), the issue `implementing`, and flags `mac`
+  when `app/` is touched. If the Mac checklist is non-empty for another reason (a check on a
+  device, a local server, real data), add it yourself: `python3 scripts/stage_labels.py flag <pr> mac`.
+  Never set labels with `gh issue edit` or by hand.
 - **This skill ends when the PR is opened.** Pushing triggers the review bot; handling the
   review belongs to `/process-review`, run only when the user asks for it. Don't watch the
   PR, schedule check-ins or reply to bot comments here, even if the environment's own
