@@ -42,13 +42,10 @@ class MatchedPassenger : ObservableObject {
     }
 
     func retrievePassengers() {
-        RemoteService.shared.retrievePassengerList() { found in
-            if let passengers = found {
-                DispatchQueue.main.async {
-                    self.passengers = passengers
-                    self.suggestions = passengers
-                }
-            }
+        ErrorReporter.run {
+            let passengers = try await RemoteService.shared.retrievePassengerList()
+            self.passengers = passengers
+            self.suggestions = passengers
         }
     }
 }

@@ -56,11 +56,10 @@ class FlightListViewModel : ObservableObject {
     
     func retrieveFlights() {
         if syncWithRemote {
-            RemoteService.shared.retrieveFlightList(aircraft: self.aircraft) {
-                flights in
-                DispatchQueue.main.async {
-                    self.flights = flights?.sorted(by: { $0.moreRecent(than: $1)}) ?? []
-                }
+            let aircraft = self.aircraft
+            ErrorReporter.run {
+                let flights = try await RemoteService.shared.retrieveFlightList(aircraft: aircraft)
+                self.flights = flights.sorted(by: { $0.moreRecent(than: $1)})
             }
         }
     }

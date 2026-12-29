@@ -97,32 +97,24 @@ struct AircraftEditView: View {
         return FlightEditView(flight:flight, mode: .edit)
     }
     func cancel() {
-        RemoteService.shared.deleteAircraft(aircraft: self.aircraftModel.aircraft) {
-            success in
-            if success {
-                DispatchQueue.main.async {
-                    NotificationCenter.default.post(name: .aircraftModified, object: nil)
-                    NotificationCenter.default.post(name: .flightModified, object: nil)
-                    dismiss()
-                }
-            }
+        let aircraft = self.aircraftModel.aircraft
+        ErrorReporter.run {
+            try await RemoteService.shared.deleteAircraft(aircraft: aircraft)
+            NotificationCenter.default.post(name: .aircraftModified, object: nil)
+            NotificationCenter.default.post(name: .flightModified, object: nil)
+            dismiss()
         }
     }
 
     func save() {
         Logger.ui.info("Save Aircraft \(self.aircraftModel.aircraft)")
-        RemoteService.shared.registerAircraft(aircraft: self.aircraftModel.aircraft){
-            a in
-            if let a = a{
-                Logger.ui.info("Save success \(a)")
-                NotificationCenter.default.post(name: .aircraftModified, object: nil)
-                DispatchQueue.main.async {
-                    self.aircraftModel.aircraft = a
-                    self.aircraftModel.mode = .edit
-                }
-            }else{
-                Logger.ui.error("Failed to save aircraft")
-            }
+        let aircraft = self.aircraftModel.aircraft
+        ErrorReporter.run {
+            let a = try await RemoteService.shared.registerAircraft(aircraft: aircraft)
+            Logger.ui.info("Save success \(a)")
+            NotificationCenter.default.post(name: .aircraftModified, object: nil)
+            self.aircraftModel.aircraft = a
+            self.aircraftModel.mode = .edit
         }
     }
 }

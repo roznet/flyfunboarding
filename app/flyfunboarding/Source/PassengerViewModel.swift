@@ -56,11 +56,8 @@ class PassengerViewModel : ObservableObject {
     
     func updatePassenger() {
         let newPassenger = self.passenger.with(newFormattedName: self.displayName)
-        RemoteService.shared.registerPassenger(passenger: newPassenger){
-            (passenger) in
-            if let passenger = passenger {
-                self.passenger = passenger
-            }
+        ErrorReporter.run {
+            self.passenger = try await RemoteService.shared.registerPassenger(passenger: newPassenger)
         }
     }
 }

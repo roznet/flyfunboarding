@@ -38,7 +38,7 @@ xcodebuild test -project app/flyfunboarding.xcodeproj -scheme flyfunboarding \
   -destination 'platform=iOS Simulator,name=iPhone 17' -resultBundlePath <new path>
 ```
 
-- 8 tests: 7 pass and the contract test is skipped. Run them signed: they use the keychain.
+- About 40 tests; the contract test is skipped without a local server. Run them signed: `testSessionInSettings` uses the keychain.
 - **Files that aren't in git.** `secrets.json` (only URLs, no secret), `python/airports.db`,
   `python/timezones/` and the tests' `samples/`. Without the timezones the app doesn't build;
   without `airports.db` a build phase creates an **empty** one and the app finds no airport.
@@ -50,7 +50,8 @@ xcodebuild test -project app/flyfunboarding.xcodeproj -scheme flyfunboarding \
 Local server for the simulator and the contract test: `/devserver` (https on 8443, tmux `boarding`).
 
 CI: `server-tests.yml` runs the server's suite on PRs and `main`. `ios-build.yml` compiles the
-app and its tests on every push touching `app/`, but runs none. The review bot only reads code.
+app and runs its unit tests on a simulator on every push touching `app/` (not the contract
+test). The review bot only reads code.
 
 ## Things that bite
 

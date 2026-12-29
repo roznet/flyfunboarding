@@ -43,16 +43,13 @@ class MatchedFlight : ObservableObject {
     }
 
     func retrieveFlights() {
-        RemoteService.shared.retrieveFlightList() { found in
-            if let flights = found {
-                DispatchQueue.main.async {
-                    let ordered = flights.sorted(){
-                        $0.moreRecent(than: $1)
-                    }
-                    self.flights = ordered
-                    self.suggestions = ordered
-                }
+        ErrorReporter.run {
+            let flights = try await RemoteService.shared.retrieveFlightList()
+            let ordered = flights.sorted(){
+                $0.moreRecent(than: $1)
             }
+            self.flights = ordered
+            self.suggestions = ordered
         }
     }
     

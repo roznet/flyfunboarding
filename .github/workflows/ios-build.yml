@@ -1,7 +1,8 @@
 name: iOS build
 
-# Compiles the app and its unit tests, on a push to any branch that touches app/. It runs
-# no tests. Agents without Xcode use it as their compile check.
+# Compiles the app and runs its unit tests on a simulator, on a push to any branch that
+# touches app/. Agents without Xcode use it as their compile and test check. The contract
+# test needs a local server and is skipped here.
 
 on:
   push:
@@ -26,11 +27,23 @@ jobs:
         run: sudo xcode-select -s /Applications/Xcode_26.2.app
       - name: Stand-ins for the files that aren't in git
         # Enough to compile. The build phases create secrets.json and airports.db.
+        # secrets.json is created now, not by the build phase: a synchronized folder lists its
+        # files before the build phases run, so one created then isn't copied
         run: |
-          mkdir -p app/flyfunboarding/python/timezones app/flyfunboardingTests/samples
+          mkdir -p app/flyfunboarding/python/timezones
           touch app/flyfunboarding/python/timezones/combined-shapefile.{shp,shx,dbf}
-          echo '{}' > app/flyfunboardingTests/samples/test_signature.json
+          cp app/flyfunboarding/secrets.sample.json app/flyfunboarding/secrets.json
       - name: Build the app and its tests
         run: >-
           xcodebuild build-for-testing -project app/flyfunboarding.xcodeproj -scheme flyfunboarding
           -destination 'generic/platform=iOS Simulator' CODE_SIGNING_REQUIRED=NO
+      - name: Run the unit tests
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r in sorted(d, reverse=True) if "iOS" in r for x in d[r] if x["name"].startswith("iPhone")))')
+          echo "Simulator $device"
+          xcodebuild test-without-building -project app/flyfunboarding.xcodeproj -scheme flyfunboarding \
+            -destination "id=$device" -resultBundlePath build/tests.xcresult CODE_SIGNING_REQUIRED=NO
+      - name: Test counts
+        if: always()
+        run: |
+          [ -d build/tests.xcresult ] && xcrun xcresulttool get test-results summary --path build/tests.xcresult --compact || echo "no result bundle"

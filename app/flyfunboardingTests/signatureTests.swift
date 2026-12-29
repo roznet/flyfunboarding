@@ -47,7 +47,8 @@ final class signatureTests: XCTestCase {
     }
 
     func testSignature() throws {
-        if let jsonFile = Bundle(for: type(of: self)).url(forResource: "test_signature", withExtension: "json") {
+        // an invented key pair (its private key was thrown away) and a signature made with it
+        if let jsonFile = Bundle(for: type(of: self)).url(forResource: "signature_fixture", withExtension: "json") {
             let data = try Data(contentsOf: jsonFile)
             let decoder = JSONDecoder()
             let input = try decoder.decode(Input.self, from: data)

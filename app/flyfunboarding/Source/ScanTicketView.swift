@@ -48,25 +48,28 @@ struct ScanTicketView: View {
            let data = string.data(using: .utf8) {
             Logger.ui.info("Scanned a code")
             if let signature = try? JSONDecoder().decode(Ticket.Signature.self, from: data) {
-                RemoteService.shared.verifyTicket(signature: signature) {
-                    ticket in
-                    if let ticket = ticket {
-                        DispatchQueue.main.async {
-                            self.status = .valid
-                            self.ticket = ticket
-                            if self.ticket.validToday {
-                                self.validColor = Color.green
-                                self.validText = "Welcome on Board"
-                            }else{
-                                self.validColor = Color.purple
-                                self.validText = "Not for today"
-                            }
+                self.status = .checking
+                Task { @MainActor in
+                    do {
+                        let ticket = try await RemoteService.shared.verifyTicket(signature: signature)
+                        self.status = .valid
+                        self.ticket = ticket
+                        if self.ticket.validToday {
+                            self.validColor = Color.green
+                            self.validText = "Welcome on Board"
+                        }else{
+                            self.validColor = Color.purple
+                            self.validText = "Not for today"
                         }
-                    }else{
+                    }catch RemoteError.server(_) {
+                        // the server refused the signature: not one of our tickets
                         self.status = .invalid
+                    }catch{
+                        // couldn't check: say why rather than call a good ticket invalid
+                        self.status = .scanning
+                        ErrorReporter.shared.report(error)
                     }
                 }
-                self.status = .checking
             }else{
                 self.status = .invalid
             }

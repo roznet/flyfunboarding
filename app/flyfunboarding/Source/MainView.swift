@@ -31,8 +31,14 @@ import OSLog
 
 struct MainView: View {
     @StateObject private var accountModel : AccountModel = AccountModel()
+    @ObservedObject private var errors = ErrorReporter.shared
     
     var body: some View {
+        content.reportsErrors(errors)
+    }
+    
+    @ViewBuilder
+    private var content: some View {
         if accountModel.signedIn == .signedIn {
             AirlineView().environmentObject(accountModel)
         }else if accountModel.signedIn == .notSignedIn{

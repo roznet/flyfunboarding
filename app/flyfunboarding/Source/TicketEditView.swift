@@ -116,30 +116,21 @@ struct TicketEditView: View {
     
     func issue() {
         let ticket = self.ticketModel.ticket
-        RemoteService.shared.issueTicket(ticket: ticket) {
-            ticket in
-            if let t = ticket {
-                Logger.ui.info( "issued \(t)")
-                DispatchQueue.main.async {
-                    self.ticketModel.ticket = t
-                    self.ticketModel.mode = .edit
-                    NotificationCenter.default.post(name: .ticketModified, object: nil)
-                }
-            }else{
-                Logger.ui.error("Failed to issue ticket")
-            }
+        ErrorReporter.run {
+            let t = try await RemoteService.shared.issueTicket(ticket: ticket)
+            Logger.ui.info( "issued \(t)")
+            self.ticketModel.ticket = t
+            self.ticketModel.mode = .edit
+            NotificationCenter.default.post(name: .ticketModified, object: nil)
         }
     }
     func delete() {
         Logger.ui.info( "Delete Ticket")
-        RemoteService.shared.deleteTicket(ticket: self.ticket){
-            result in
-            if result {
-                NotificationCenter.default.post(name: .ticketModified, object: nil)
-                DispatchQueue.main.async {
-                    self.dismiss()
-                }
-            }
+        let ticket = self.ticket
+        ErrorReporter.run {
+            try await RemoteService.shared.deleteTicket(ticket: ticket)
+            NotificationCenter.default.post(name: .ticketModified, object: nil)
+            self.dismiss()
         }
     }
 
