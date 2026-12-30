@@ -85,7 +85,10 @@ final class AccountModel : RemoteSessionStore {
                     break
                 }
                 DispatchQueue.main.async {
-                    self.status = newStatus
+                    // a sign in or an expired session while Apple answered is newer
+                    if self.status == .unknown {
+                        self.status = newStatus
+                    }
                 }
             }
         }else{

@@ -89,7 +89,6 @@ struct AirlineView: View {
             AccountAndSettingsView()
         }
     }
-    
 
 }
 struct AirlineView_Previews: PreviewProvider {
