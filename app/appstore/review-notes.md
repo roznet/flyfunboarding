@@ -27,9 +27,13 @@ from Contacts, create a flight between two airports (for example EGLL and LFPG),
 boarding pass from the flight. The pass can be shared as a link, added to Apple Wallet, and
 scanned with the app's scanner.
 
-"Import from FlyFun Weather" lists flights the account planned in FlyFun Weather; for a new
-account the list is empty, which is expected.
+In a new flight, "Start from", "FlyFun Weather" lists flights the account planned in FlyFun
+Weather; for a new account the list is empty, which is expected.
 
 Account deletion: Account and Settings, Delete Airline deletes all the airline's data on our
-server. Deleting the FlyFun account itself is a separate button on the same screen, because
-FlyFun Weather and FlyFun Forms use that account too.
+server. Deleting the FlyFun account itself is a separate choice, because FlyFun Weather and
+FlyFun Forms use that account too.
+
+<!-- Before pasting: check each step against the 4.0 build's screens. Once the Mac adds the
+separate "Delete FlyFun account" button (#25), name where it is in the last paragraph, and
+add it to the Deleting data part of privacy.md and PRIVACY.md. -->
