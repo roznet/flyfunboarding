@@ -144,7 +144,7 @@ ever gets 60-second tickets (`server-architecture.md`, "FlyFun sign-in").
 
 As flyfun-forms' `designs/flight-import.md`: every source gives one `FlightDraft`
 (`Source/Import/FlightDraft.swift`) and `FlightViewModel.apply(_:fleet:)` is the only place that
-writes one into the form. The "Start from" menu of a new flight offers:
+writes one into the form. The "Import" menu of a new flight offers:
 
 | Source | How |
 |---|---|
