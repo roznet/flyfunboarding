@@ -225,7 +225,7 @@ Before writing it, re-read your diff for the gaps an honest agent still misses:
 - <concrete failure> → you'd notice it as <symptom / log line>
 
 **How we know it works**
-- Verified: <what ran, with counts — e.g. "server 162 passed; app 7 passed; contract test passed">
+- Verified: <what ran, on which commit, with counts — e.g. "on abc1234: server 162 passed; app 7 passed; contract test passed">
 - Not verified: <what didn't, and why>
 
 **Worth making sure you understand**   (2–4 questions specific to this diff)

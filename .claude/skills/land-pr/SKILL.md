@@ -40,7 +40,7 @@ options (fix on the branch, land anyway and fix on main, send it back through
 1. **State:** open, not draft (if draft, say so and offer `gh pr ready`), not conflicting:
    `gh pr view <n> --json state,isDraft,mergeStateStatus,headRefOid,body,commits,files`
 2. **CI on the head commit:** `gh pr checks <n>`. The workflows only run for the paths they
-   cover, so none may be there. Pending → wait (background poll, ~10 min max). A failure of
+   cover, so none may be there. Pending → carry on, and see "CI still running" below. A failure of
    the PR's own code → pause.
 3. **Review bot:** read **every** comment by `claude` whose first line contains
    "Code Review", not just the last. No review on the head commit → note it and carry on.
@@ -51,6 +51,27 @@ options (fix on the branch, land anyway and fix on main, send it back through
    **outside reporter's** issue must only be `Addresses #N` in the PR body and every commit
    body (`git log origin/main..<head> --format=%B | grep -inE "close[sd]?|fixe?s?|resolve[sd]?"`);
    a stray close keyword → pause.
+
+### CI still running: don't wait for what a local run proves
+
+Do the checks above first, and start Step 2 without waiting for CI. **iOS build** (about 15 minutes on GitHub) is
+covered by Step 2's app unit tests, **Server tests** by the server's suite with nothing skipped that CI runs, **Scripts tests**
+by `python3 -m pytest -q scripts/test_stage_labels.py`. In the cloud the gate above still wants `Server tests` green.
+
+**A local pass counts** when all of these hold:
+- **Same code:** it ran on a clean tree with the content of the PR's head commit (`git rev-parse <sha>^{tree}` gives
+  the same hash), or on that head rebased on `origin/main`. If `origin/main` has since gained commits
+  that touch the code under test, rebase in the throwaway worktree and run it again.
+- **Same tests:** it covers everything the pending job runs. The workflow file is the list, not memory.
+- **Seen result:** a test count and no failures, from this session, `jobq status`, or the PR's brief or handoff by `roznet`
+  that names the commit. A bare exit code or "tests pass" isn't enough.
+
+**Then merge at once, without asking:** the user decided this on 2026-12-30. Whichever passes first counts, the local
+run or CI. Never call the pending job green: the summary says "local, CI still running".
+Still wait for a job with no local equivalent, and for the review bot (about a minute). A check that has **failed** is never
+skipped this way, whatever passed locally: look at why first.
+**After the merge,** the same workflow runs again on `main`. Watch it in the background and don't hold the summary for it:
+speak up only if it fails.
 
 ## Step 2 — Local verification
 
@@ -107,7 +128,7 @@ apply, and say so). Confirm linked issues closed, or deliberately didn't for `Ad
 **What it does:** <one line, user terms>
 **For the user:** <visible change, for the pilot or the passenger, or "nothing visible">
 **Fixed on main after merge:** <sha — what; or "none">
-**Verified:** CI <green on sha | didn't run> · server <N passed> · app <N passed> · contract <passed | n/a>
+**Verified:** CI <green on sha | still running at the merge | didn't run> · server <N passed> · app <N passed> · contract <passed | n/a>
 **Your check:** <screens / page / Wallet pass on the iPhone, or "none needed">
 **Deploy:** <needs /deploy? with SQL or a .env change first? — or "no server change">
 **Release:** <worth a /release-ios? after the deploy? one-line What's New wording — or "nothing to ship">
