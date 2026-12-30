@@ -237,9 +237,12 @@ IDE; a key missing from the catalog shows in English. Strings with an interpolat
 
 ## CI
 
-`ios-build.yml`, on every push touching `app/`: builds the app and its tests
-(`build-for-testing`), then runs the unit tests on an iPhone simulator, unsigned
-(`test-without-building`), and prints the counts. The contract test is skipped there.
+`ios-build.yml`, on every push to a `claude/**` branch touching `app/`: builds the app and
+its tests (`build-for-testing`), and runs nothing. It is the compile check for cloud agents,
+who have no Xcode. `ios-nightly.yml` runs the unit tests on main once a night when main has
+changed: builds, then runs them on an iPhone simulator, unsigned (`test-without-building`), and
+fails on a count of zero. The contract test is skipped there. Both used to be one workflow on
+every push to every branch; on 2026-12-30 it was split to cut the wait for macOS runners.
 Before the build it creates `secrets.json` from the sample (a synchronized folder only copies
 files that exist when the build starts) and empty time zone files. `signatureTests` uses
 `signature_fixture.json`, an invented key pair whose private key was discarded.

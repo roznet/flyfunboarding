@@ -54,8 +54,8 @@ options (fix on the branch, land anyway and fix on main, send it back through
 
 ### CI still running: don't wait for what a local run proves
 
-Do the checks above first, and start Step 2 without waiting for CI. **iOS build** (about 15 minutes on GitHub) is
-covered by Step 2's app unit tests, **Server tests** by the server's suite with nothing skipped that CI runs, **Scripts tests**
+Do the checks above first, and start Step 2 without waiting for CI. **iOS build** (a compile only, and only on
+`claude/**` branches; waiting for a macOS runner can take longer than the build) is covered by Step 2's app unit tests, **Server tests** by the server's suite with nothing skipped that CI runs, **Scripts tests**
 by `python3 -m pytest -q scripts/test_stage_labels.py`. In the cloud the gate above still wants `Server tests` green.
 
 **A local pass counts** when all of these hold:
