@@ -310,3 +310,7 @@ docker compose logs -f
 # Caddy logs
 docker logs -f caddy
 ```
+
+Caddy's log for boarding is rolled daily and kept 90 days, with identifiers masked (its configuration isn't in this repo). The privacy policy says so (`PRIVACY.md`, `app/appstore/privacy.md`): change them together.
+
+The 4.0 policy also says that requests are counted per address and per airline: publish it only once the server that does it is deployed.

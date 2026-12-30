@@ -21,10 +21,9 @@ boarding server keeps the user id and the handle with the airline.
 
 Every hour the boarding server sends FlyFun the handles of its users, and FlyFun answers, for
 each, whether the account is active, suspended or deleted (or that it doesn't know the
-handle), and when it last logged out
-everywhere. The server keeps the last answer and when it asked. Nothing else about the
-account, and the boarding server has no access to FlyFun's database. If FlyFun merges two
-accounts into one, the airline follows the account they became.
+handle), and when it last logged out everywhere. The server keeps the last answer and when it
+asked. Nothing else about the account, and the boarding server has no access to FlyFun's
+database. If FlyFun merges two accounts into one, the airline follows the account they became.
 
 Airlines created before 4.0 signed in with Sign in with Apple directly, and keep working that
 way. Connecting one to a FlyFun account takes a new Sign in with Apple on it, and so does
@@ -88,8 +87,8 @@ In the app:
   account from the server. It cannot be undone. It does **not** delete the FlyFun account,
   which FlyFun Weather and FlyFun Forms use too.
 - **The FlyFun account**: deleting it is a separate choice, in FlyFun Weather's settings
-  (https://weather.flyfun.aero/settings.html). It deletes the account and its data on FlyFun (see FlyFun
-  Weather's privacy policy). An airline connected to a deleted FlyFun account normally stops
+  (https://weather.flyfun.aero/settings.html). It deletes the account and its data on FlyFun
+  (see FlyFun Weather's privacy policy). An airline connected to a deleted FlyFun account normally stops
   working within an hour. The boarding server deletes it, with all its data, once FlyFun has
   said the account is deleted twice, at least 20 hours apart: normally within two days. A
   suspended account's airline stops working too, and is kept.

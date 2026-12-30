@@ -23,9 +23,9 @@ Apple ID works and creates an empty airline. Google and email code are also offe
 the same FlyFun account as our apps FlyFun Weather and FlyFun Forms.
 
 To try it: add an aircraft (any registration, for example G-TEST), add a passenger by hand or
-from Contacts, create a flight between two airports (for example EGLL and LFPG), then issue a
-boarding pass from the flight. The pass can be shared as a link, added to Apple Wallet, and
-scanned with the app's scanner.
+from Contacts, and create a flight between two airports (for example EGLL and LFPG). Then, in
+the Tickets tab, tap Add, choose the flight and the passenger, and issue the boarding pass. It
+can be shared as a link, added to Apple Wallet, and scanned with the app's scanner.
 
 In a new flight, "Start from", "FlyFun Weather" lists flights the account planned in FlyFun
 Weather; for a new account the list is empty, which is expected.
