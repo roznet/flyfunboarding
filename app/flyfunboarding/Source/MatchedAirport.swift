@@ -77,20 +77,18 @@ class MatchedAirport : ObservableObject {
         }
     }
     
-    private var searching : Bool = false
+    /// The search whose answer is shown: an answer to an older one is dropped
+    private var lastSearch : Int = 0
     
+    @MainActor
     func autocomplete(_ text : String) {
-        DispatchQueue.synchronized(self){
-            guard !self.searching else { return }
-            self.searching = true
-        }
-        
+        self.lastSearch += 1
+        let search = self.lastSearch
         let coord = self.coord
         Task { @MainActor in
             let found = await AirportLookup.shared.matching(text, near: coord)
-            DispatchQueue.synchronized(self){
+            if search == self.lastSearch {
                 self.suggestions = found
-                self.searching = false
             }
         }
     }
