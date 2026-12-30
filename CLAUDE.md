@@ -12,7 +12,7 @@ Start with `designs/INDEX.md`. The live docs are `server-architecture.md`, `ios-
 |---|---|
 | `app/flyfunboarding/Source/` | App code. Server calls are all in `RemoteService.swift` |
 | `app/flyfunboardingTests/` | Unit tests, and `serverContractTests` (opt-in, needs a local server) |
-| `app/appstore/` | App Store description and privacy text |
+| `app/appstore/` | App Store description, privacy text and label, notes for App Review (not built, no iOS CI) |
 | `server/app/`, `server/tests/` | The API and its tests |
 | `images/` | Wallet pass images, mounted by the server's container (not baked in the image) |
 | `release-notes/` | App Store "What's New", one `ios-X.Y.txt` per version |
@@ -50,7 +50,7 @@ xcodebuild test -project app/flyfunboarding.xcodeproj -scheme flyfunboarding \
 Local server for the simulator and the contract test: `/devserver` (https on 8443, tmux `boarding`).
 
 CI: `server-tests.yml` runs the server's suite on PRs and `main`. `ios-build.yml` compiles the
-app and runs its unit tests on a simulator on every push touching `app/` (not the contract
+app and runs its unit tests on a simulator on every push touching `app/` outside `app/appstore/` (not the contract
 test). The review bot only reads code.
 
 ## Things that bite

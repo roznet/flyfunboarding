@@ -7,13 +7,13 @@ Who says boarding passes are only for big airlines? Embrace the fun side of flyi
 
 Key Features:
 
-- Sign in with apple to create your private airline.
+- Part of FlyFun: sign in with your FlyFun account, the same as FlyFun Weather and FlyFun Forms (Sign in with Apple, Google or an email code), to create your private airline.
 
 - Aircraft Management: Record your aircraft's details, such as tail number and type, while enjoying a user-friendly interface that's as light-hearted as your flights. Big airlines, who?
 
-- Import Passengers: Easily import passengers from your contacts and add them to your quirky crew. Flying with friends has never been this entertaining!
+- Import Passengers: Easily import passengers from your contacts, or from the people you keep in FlyFun Forms (only their names come in), and add them to your quirky crew. Flying with friends has never been this entertaining!
 
-- Create Flights: Effortlessly design amusing flights with random details like gates or flight numbers. Let's show those big airlines how fun private flying can be!
+- Create Flights: Start from a flight you planned in FlyFun Weather, a flight plan, or a previous flight, with times in the departure airport's time zone, then add amusing details like gates or flight numbers. Let's show those big airlines how fun private flying can be!
 
 - Issue Boarding Passes: Generate boarding passes for your passengers that'll make them giggle before takeoff. Each boarding pass comes with a humorous disclaimer, keeping things lighthearted and protecting the pilot from passengers who might be in a bad mood. Send these joke passes directly to their devices for a stress-free pre-flight experience.
 

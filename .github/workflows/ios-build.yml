@@ -6,7 +6,8 @@ name: iOS build
 
 on:
   push:
-    paths: ['app/**', '.github/workflows/ios-build.yml']
+    # app/appstore/ is App Store text, not built: a change there alone needs no Mac runner
+    paths: ['app/**', '!app/appstore/**', '.github/workflows/ios-build.yml']
 
 permissions:
   contents: read
