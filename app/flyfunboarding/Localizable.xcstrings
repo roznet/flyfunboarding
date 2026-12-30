@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ isn't in the app's list of airports. Pick the airport to use instead.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n'est pas dans la liste des aéroports de l'app. Choisissez l'aéroport à utiliser à la place."
+          }
+        }
+      }
+    },
+    "A previous flight": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un vol précédent"
+          }
+        }
+      }
+    },
     "Add": {
       "localizations": {
         "fr": {
@@ -181,6 +201,16 @@
         }
       }
     },
+    "Copied from a previous flight": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copié d'un vol précédent"
+          }
+        }
+      }
+    },
     "Couldn't reach the server. Check your connection and try again.": {
       "localizations": {
         "fr": {
@@ -247,16 +277,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Départ"
-          }
-        }
-      }
-    },
-    "Departure Date": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Date de départ"
           }
         }
       }
@@ -341,12 +361,32 @@
         }
       }
     },
+    "Flight plan on the clipboard": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan de vol dans le presse-papiers"
+          }
+        }
+      }
+    },
     "Flights": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Vols"
+          }
+        }
+      }
+    },
+    "FlyFun Weather": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FlyFun Weather"
           }
         }
       }
@@ -397,6 +437,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "OACI"
+          }
+        }
+      }
+    },
+    "Imported from FlyFun Weather": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importé de FlyFun Weather"
+          }
+        }
+      }
+    },
+    "Imported from the clipboard": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importé du presse-papiers"
           }
         }
       }
@@ -457,6 +517,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nom"
+          }
+        }
+      }
+    },
+    "No ICAO flight plan on the clipboard": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas de plan de vol OACI dans le presse-papiers"
           }
         }
       }
@@ -641,6 +711,16 @@
         }
       }
     },
+    "Sign in with FlyFun in Settings to import from Weather": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectez-vous avec FlyFun dans les Réglages pour importer depuis Weather"
+          }
+        }
+      }
+    },
     "Sign in with FlyFun instead": {
       "localizations": {
         "fr": {
@@ -717,6 +797,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Repartir de zéro"
+          }
+        }
+      }
+    },
+    "Start from": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partir de"
           }
         }
       }

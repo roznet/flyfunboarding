@@ -40,6 +40,13 @@ final class FlightViewModel {
     var flightNumber : String
     
     @ObservationIgnored private var matchAirport : MatchedAirport?
+    /// Once a draft is in, the nearest-airport guess no longer overwrites the airports
+    @ObservationIgnored private var draftApplied = false
+
+    /// What the last import did, shown under the form
+    var importSummary : String? = nil
+    /// Imported airports the app's database doesn't know: the user picks one instead
+    var missingAirports : [String] = []
     
     private func notice(airport icao : String) {
         if !icao.isEmpty {
@@ -110,8 +117,56 @@ final class FlightViewModel {
         self.matchAirport = match
         match.start() {
             matched in
+            guard !self.draftApplied else { return }
             self.origin = matched
             self.destination = matched
         }
+    }
+
+    //MARK: - Starting from a draft (issue #24)
+
+    /// The only place a `FlightDraft` reaches the form, whatever its source. What the draft
+    /// doesn't have (a time, a registration) keeps what the form has. An aircraft the fleet
+    /// doesn't know is new: it is created on the server when the flight is saved.
+    func apply(_ draft : FlightDraft, fleet : [Aircraft]) {
+        self.draftApplied = true
+        if !draft.origin.isEmpty {
+            self.origin = draft.origin
+        }
+        if !draft.destination.isEmpty {
+            self.destination = draft.destination
+        }
+        if let departure = draft.departure {
+            self.scheduledDepartureDate = departure
+        }
+        if let aircraft = draft.aircraft(from: fleet) {
+            self.aircraft = aircraft
+        }
+        self.importSummary = draft.provenance.summary
+        self.missingAirports = []
+    }
+
+    /// The missing airports the user hasn't replaced yet
+    var stillMissingAirports : [String] {
+        return self.missingAirports.filter { $0 == self.origin || $0 == self.destination }
+    }
+
+    /// Finds which of the two airports the app's database doesn't know, after an import
+    @MainActor
+    func checkAirports(lookup : AirportLookup) async {
+        var missing : [String] = []
+        for icao in [self.origin, self.destination] where !icao.isEmpty && !missing.contains(icao) {
+            if await lookup.airport(icao: icao) == nil {
+                missing.append(icao)
+            }
+        }
+        self.missingAirports = missing
+    }
+
+    /// The aircraft to save the flight with: registered first if it is new. One with no
+    /// registration is left as it is, so the server refuses it as today.
+    var aircraftNeedsRegistering : Bool {
+        return self.aircraft.aircraft_identifier == nil
+            && !AircraftMatch.normalized(self.aircraft.registration).isEmpty
     }
 }
