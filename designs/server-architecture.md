@@ -187,7 +187,18 @@ The rule: boarding runs next to FlyFun apps holding passport data, and a break-i
 - **Routes**: `tests/test_route_access.py` lists every route from the OpenAPI description. A route is either under `/airline/{airline_identifier}` (then it must answer 401 with no token or another airline's token) or in its `PUBLIC_ROUTES`, so a new public route is a visible choice.
 
 ### Limits (`core/limits.py`)
-Registration is open, so everything a caller sends or creates is bounded: request body 64 KB (413), text lengths in the request schemas (422), new airlines per address and day (429; address from Caddy's `X-Real-IP`, counted in memory, so one server process), rows per airline (409). Colors must be `rgb(r, g, b)` or `#rrggbb`: they go in the page's style sheet. Response schemas have no lengths, so older data can always be read.
+Registration is open, so everything a caller sends or creates is bounded: request body 64 KB (413), text lengths in the request schemas (422), new airlines per address and day (429; address from Caddy's `X-Real-IP`, counted in memory, so one server process), rows per airline (409, `MAX_ROWS`). Colors must be `rgb(r, g, b)` or `#rrggbb`: they go in the page's style sheet. Response schemas have no lengths, so older data can always be read.
+
+Requests are limited too (429 with `Retry-After`), per address before sign-in is checked and per airline after it, so nobody else can use up an airline's share:
+
+| What | Limit | Why this much |
+|---|---|---|
+| Any API or page request | 400 a minute | Real use peaks at 25 |
+| Writes | 250 a minute, 2,000 a day | A CSV import is up to 100 writes in a row |
+| Edits of an aircraft, flight or passenger | 60 a minute, 300 a day | Each rewrites the copies in up to `MAX_ROWS` flights and tickets, in the MySQL other apps share |
+| Passes and pages without sign-in (address only) | 60 a minute | Signing takes CPU; a group behind one address fits |
+
+A new router needs `dependencies=LIMITED` in `main.py` (`tests/test_limits.py` checks), and a new edit that rewrites copies calls `limit_edit`. The app shows a 429 as "The server refused the request" and doesn't retry.
 
 ### Localization
 Language detection: query param → Accept-Language → default `en`. Supports en/fr/de/es. Used by boarding pass HTML page for field labels and disclaimers.

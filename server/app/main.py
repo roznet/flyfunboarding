@@ -5,7 +5,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
@@ -13,7 +13,7 @@ from app.database.connection import AsyncSessionLocal, engine
 from app.database.tables import airline_tokens, airline_users
 from app.services import airline_link
 from app.core.exceptions import register_exception_handlers
-from app.core.limits import BodySizeLimitMiddleware
+from app.core.limits import BodySizeLimitMiddleware, limit_address, limit_public_pass
 from app.core.security import (
     RedactedErrorMiddleware,
     SecurityHeadersMiddleware,
@@ -23,6 +23,10 @@ from sqlalchemy import text
 
 # API route prefix from config (e.g. /api/v1)
 API = settings.api_prefix
+
+# On every router: requests per address (core/limits.py)
+LIMITED = [Depends(limit_address)]
+PUBLIC_PASS = [Depends(limit_public_pass)]
 
 
 @asynccontextmanager
@@ -84,14 +88,14 @@ register_exception_handlers(app)
 # Include routers
 from app.routers import airline, aircraft, passenger, flight, ticket, settings as settings_router, status
 
-app.include_router(airline.router, prefix=f"{API}/airline", tags=["airline"])
+app.include_router(airline.router, prefix=f"{API}/airline", tags=["airline"], dependencies=LIMITED)
 
 # System-level routers (no airline prefix)
-app.include_router(status.router, prefix=f"{API}/status", tags=["status"])
+app.include_router(status.router, prefix=f"{API}/status", tags=["status"], dependencies=LIMITED)
 
 # Airport router (public, no auth required)
 from app.routers import airport
-app.include_router(airport.router, prefix=f"{API}/airport", tags=["airport"])
+app.include_router(airport.router, prefix=f"{API}/airport", tags=["airport"], dependencies=LIMITED)
 
 # Boarding Pass routers
 from app.routers import boarding_pass
@@ -99,11 +103,13 @@ app.include_router(
     boarding_pass.router,
     prefix=f"{API}/airline/{{airline_identifier}}/boardingpass",
     tags=["boardingpass"],
+    dependencies=LIMITED,
 )
 app.include_router(
     boarding_pass.public_router,
     prefix=f"{API}/boardingpass",
     tags=["boardingpass"],
+    dependencies=LIMITED + PUBLIC_PASS,
 )
 
 # Airline-scoped routers (require airline_identifier in path)
@@ -111,31 +117,38 @@ app.include_router(
     aircraft.router,
     prefix=f"{API}/airline/{{airline_identifier}}/aircraft",
     tags=["aircraft"],
+    dependencies=LIMITED,
 )
 app.include_router(
     passenger.router,
     prefix=f"{API}/airline/{{airline_identifier}}/passenger",
     tags=["passenger"],
+    dependencies=LIMITED,
 )
 app.include_router(
     flight.router,
     prefix=f"{API}/airline/{{airline_identifier}}/flight",
     tags=["flight"],
+    dependencies=LIMITED,
 )
 app.include_router(
     ticket.router,
     prefix=f"{API}/airline/{{airline_identifier}}/ticket",
     tags=["ticket"],
+    dependencies=LIMITED,
 )
 app.include_router(
     settings_router.router,
     prefix=f"{API}/airline/{{airline_identifier}}/settings",
     tags=["settings"],
+    dependencies=LIMITED,
 )
 
 # Web pages (user-facing HTML - no auth required, unversioned)
 from app.routers import pages
-app.include_router(pages.router, prefix="/pages", tags=["pages"])
+app.include_router(
+    pages.router, prefix="/pages", tags=["pages"], dependencies=LIMITED + PUBLIC_PASS
+)
 
 # Static files (images, CSS, JS)
 # Resolve the "static" directory relative to this file so it works regardless

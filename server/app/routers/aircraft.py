@@ -3,14 +3,14 @@ Aircraft API router.
 
 Matches PHP AircraftController endpoints.
 """
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from sqlalchemy import JSON, cast, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 import uuid
 
 from datetime import datetime
 
-from app.core.limits import check_room
+from app.core.limits import check_room, limit_edit
 from app.dependencies import CurrentAirline, DbSession
 from app.database.tables import aircrafts, flights, tickets
 from app.schemas.aircraft import AircraftCreate, AircraftResponse
@@ -41,6 +41,7 @@ def aircraft_identifier_from_registration(registration: str) -> str:
 
 @router.post("/create", response_model=AircraftResponse, status_code=status.HTTP_200_OK)
 async def create_aircraft(
+    request: Request,
     aircraft_data: AircraftCreate,
     airline: CurrentAirline,
     db: DbSession,
@@ -67,6 +68,7 @@ async def create_aircraft(
 
     if aircraft_id is not None:
         aircraft_identifier = aircraft_data.aircraft_identifier
+        limit_edit(request, airline.airline_id)
         await db.execute(
             update(aircrafts)
             .where(aircrafts.c.aircraft_id == aircraft_id)

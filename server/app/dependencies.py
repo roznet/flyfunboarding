@@ -5,11 +5,12 @@ Uses dependency injection instead of middleware for better type safety and testa
 """
 import secrets
 from typing import Annotated
-from fastapi import Depends, Header, Path, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Path, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_db
 from app.config import settings
+from app.core.limits import limit_airline
 from app.database.tables import airlines
 from app.services import airline_link, token_service
 from sqlalchemy import select
@@ -34,6 +35,7 @@ class AirlineContext:
 
 
 async def get_airline_context(
+    request: Request,
     airline_identifier: Annotated[str, Path(description="Airline identifier from URL")],
     authorization: Annotated[str | None, Header()] = None,
     db: Annotated[AsyncSession, Depends(get_db)] = None,
@@ -101,6 +103,7 @@ async def get_airline_context(
 
     # An airline of a FlyFun user: token age, and the user still there and signed in
     await airline_link.check_linked_access(airline_id, found, db)
+    limit_airline(request, airline_id)
 
     return AirlineContext(
         airline_id=airline_id,

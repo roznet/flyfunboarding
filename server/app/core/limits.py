@@ -13,8 +13,9 @@ from starlette.responses import JSONResponse
 
 MAX_BODY_BYTES = 64 * 1024
 
-# Rows per airline
-MAX_ROWS = {"Aircrafts": 500, "Passengers": 2000, "Flights": 5000, "Tickets": 10000}
+# Rows per airline. An edit rewrites the copies in the airline's flights and tickets, so this
+# also bounds what one edit costs. An airline already over it keeps its rows.
+MAX_ROWS = {"Aircrafts": 100, "Passengers": 500, "Flights": 500, "Tickets": 500}
 
 # Text lengths
 IDENTIFIER = 64
@@ -92,6 +93,19 @@ DAY = 24 * 3600
 new_unverified_airlines = RateLimiter(5, DAY)
 new_verified_airlines = RateLimiter(20, DAY)
 
+# Requests, per address and, once signed in, per airline. Real use (2026-12): at most 25
+# requests and 8 writes a minute. An import of the 4.0 app is up to 100 writes in a row, one
+# per passenger, so writes have room for two of them.
+requests_minute = RateLimiter(400, 60)
+writes_minute = RateLimiter(250, 60)
+writes_day = RateLimiter(2000, DAY)
+# Edits of an aircraft, flight or passenger, which also rewrite its copies
+edits_minute = RateLimiter(60, 60)
+edits_day = RateLimiter(300, DAY)
+# Passes and their pages without sign-in: signing takes CPU. A group opening its links
+# behind one address fits.
+public_passes_minute = RateLimiter(60, 60)
+
 
 def client_key(request: Request) -> str:
     """
@@ -107,6 +121,44 @@ def client_key(request: Request) -> str:
     if ip.version == 6:
         return str(ipaddress.ip_network((ip, 64), strict=False))
     return str(ip)
+
+
+def _check(key: str, *limiters: RateLimiter) -> None:
+    for limiter in limiters:
+        if not limiter.allow(key):
+            daily = limiter.period >= DAY
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many requests, please try again "
+                + ("tomorrow" if daily else "in a minute"),
+                headers={"Retry-After": "3600" if daily else "60"},
+            )
+
+
+def _check_request(key: str, method: str) -> None:
+    writes = () if method in ("GET", "HEAD") else (writes_minute, writes_day)
+    _check(key, requests_minute, *writes)
+
+
+async def limit_address(request: Request) -> None:
+    """Router dependency: runs before sign-in is checked, so before any query."""
+    _check_request("ip:" + client_key(request), request.method)
+
+
+async def limit_public_pass(request: Request) -> None:
+    """Router dependency of the passes and pages anyone can open."""
+    _check("ip:" + client_key(request), public_passes_minute)
+
+
+def limit_airline(request: Request, airline_id: int) -> None:
+    """Once signed in, so that nobody else can use up an airline's requests."""
+    _check_request(f"airline:{airline_id}", request.method)
+
+
+def limit_edit(request: Request, airline_id: int) -> None:
+    """Before an edit that also rewrites the copies in flights and tickets."""
+    for key in (f"airline:{airline_id}", "ip:" + client_key(request)):
+        _check(key, edits_minute, edits_day)
 
 
 def check_new_airline(request: Request, verified: bool) -> None:

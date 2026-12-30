@@ -3,7 +3,7 @@ Flight API router.
 
 Matches PHP FlightController endpoints.
 """
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from sqlalchemy import JSON, cast, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.mysql import insert as mysql_insert
@@ -11,7 +11,7 @@ import uuid
 
 from datetime import datetime
 
-from app.core.limits import check_room
+from app.core.limits import check_room, limit_edit
 from app.dependencies import CurrentAirline, DbSession
 from app.database.tables import flights, aircrafts, tickets
 from app.schemas.flight import FlightCreate, FlightResponse
@@ -136,6 +136,7 @@ async def plan_flight(
 
 @router.post("/amend/{flight_identifier}", response_model=FlightResponse, status_code=status.HTTP_200_OK)
 async def amend_flight(
+    request: Request,
     flight_identifier: str,
     flight_data: FlightCreate,
     airline: CurrentAirline,
@@ -155,6 +156,7 @@ async def amend_flight(
     row = result.fetchone()
     if not row:
         raise NotFoundError("Flight", flight_identifier)
+    limit_edit(request, airline.airline_id)
 
     json_data = {
         "origin": flight_data.origin.model_dump(by_alias=True),
