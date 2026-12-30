@@ -698,7 +698,7 @@ def test_no_setting_reaches_flyfuns_database():
 CONFIRMED = airline_link.CONFIRM_AFTER_S + 1
 
 
-async def test_airlines_of_deleted_users_go_once_confirmed(client, api, flyfun):
+async def test_airlines_of_deleted_users_go_once_confirmed(client, api, flyfun, caplog):
     kept = await sign_in(client, api, flyfun.ticket(await flyfun.add_user()))
     gone_user = await flyfun.add_user()
     gone = await sign_in(client, api, flyfun.ticket(gone_user))
@@ -710,6 +710,7 @@ async def test_airlines_of_deleted_users_go_once_confirmed(client, api, flyfun):
 
     now = time.time()
     assert await refresh(now) == 0
+    assert "1 of 2 linked users are deleted" in caplog.text
     assert await refresh(now + airline_link.CONFIRM_AFTER_S - 60) == 0
     assert key_file.exists() and await json_of(gone["airline_id"]) is not None
     assert await refresh(now + CONFIRMED) == 1
