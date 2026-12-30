@@ -271,7 +271,9 @@ final class RemoteService {
     func signOut() async {
         if let point = try? self.airlinePoint("token"),
            let request = try? self.request(point: point, method: "DELETE") {
-            // forget the session first: the user sees the sign in screen at once
+            // forget the session first: the user sees the sign in screen at once. If the
+            // revoke fails (offline), the token stays valid on the server until it expires;
+            // send() logs it
             self.store.currentAirline = nil
             _ = try? await self.send(request)
         }else{

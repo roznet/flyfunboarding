@@ -17,7 +17,8 @@ Notes for agents working in `app/`. The 4.0 rewrite (issue #23) lands in several
   `CODE_SIGN_ENTITLEMENTS`), `secrets.sample.json`, and in `python/` the tooling and inputs that
   build `airports.db` and fetch the time zones (`Makefile`, `README.md`, `airports.py`,
   `.gitignore`, the gitignored `airports.csv` and `runways.csv`, `combined-shapefile.prj`).
-  Only `python/airports.db` and the `.shp`, `.shx`, `.dbf` time zone files ship. A new file
+  Of what the Makefile creates, only `python/airports.db` and the `.shp`, `.shx`, `.dbf` time
+  zone files ship. A new file
   that must not ship goes in the set, or outside the folder.
 - Resources in subfolders are expected to be copied flat into the bundle, as with groups
   before: the code finds `airports.db`, `combined-shapefile.*` and `secrets.json` at the bundle
@@ -43,7 +44,10 @@ All in `Source/RemoteService.swift`, one `async throws` method per endpoint
   the main actor (so it can update the UI after `await`, no `DispatchQueue.main`) and gives a
   thrown error to `ErrorReporter.shared`; `MainView` shows it as one alert. A screen that has its
   own failure state (sign in, ticket scan) catches the error itself. The scanner shows "Invalid
-  ticket" only when the server refused the signature; offline it says why instead.
+  ticket" only when `ticket/verify` refuses it (400, 403, 404, 422); otherwise it says why, and
+  doesn't retry the same code until another one is scanned.
+- **Messages are English only** until the String Catalog (part 4 of #23): the
+  `Localizable.strings` hold no string today.
 - **Session expiry** stays in RemoteService: a 401, or a 404 on the airline itself, for a
   request sent with the current token clears the token (`isSessionExpired`) and throws
   `sessionExpired`; `AccountModel` then shows the sign in screen.

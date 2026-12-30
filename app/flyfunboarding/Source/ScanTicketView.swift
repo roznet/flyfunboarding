@@ -41,9 +41,18 @@ struct ScanTicketView: View {
     @State var ticket : Ticket = Ticket.defaultTicket
     @State var validColor : Color = Color.green
     @State var validText : String = "Valid Ticket"
+    /// The code that couldn't be checked: the camera sees it again every couple of seconds,
+    /// and asking again at once would only repeat the same alert
+    @State private var uncheckedString : String? = nil
+
+    /// What `ticket/verify` answers for a ticket it doesn't accept: bad signature (400),
+    /// signature doesn't match (403), unknown ticket (404), unreadable code (422)
+    static let refusals : Set<Int> = [400, 403, 404, 422]
 
     func verify(string : String) {
+        guard self.status != .checking, string != self.uncheckedString else { return }
         scannedString = string
+        self.uncheckedString = nil
         if
            let data = string.data(using: .utf8) {
             Logger.ui.info("Scanned a code")
@@ -61,12 +70,14 @@ struct ScanTicketView: View {
                             self.validColor = Color.purple
                             self.validText = "Not for today"
                         }
-                    }catch RemoteError.server(_) {
-                        // the server refused the signature: not one of our tickets
+                    }catch RemoteError.server(let status) where Self.refusals.contains(status) {
+                        // the server refused the signature or doesn't know the ticket
                         self.status = .invalid
                     }catch{
-                        // couldn't check: say why rather than call a good ticket invalid
+                        // couldn't check (offline, server down): say why rather than call a
+                        // good ticket invalid, and don't ask again for the same code
                         self.status = .scanning
+                        self.uncheckedString = string
                         ErrorReporter.shared.report(error)
                     }
                 }
