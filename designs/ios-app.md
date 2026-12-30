@@ -42,7 +42,7 @@ update is a new pin (Xcode: File > Packages > Update to Latest), reviewed like c
 | `rzutils` (RZUtils, RZUtilsSwift, RZUtilsSwiftUI, RZData) | settings storage (`@UserStorage`, keychain), logging |
 | `rzflight` (RZFlight, with FMDB, KDTree) | airports from `airports.db`, nearest airport |
 | `rzexternal` (RZExternalUniversal) | `RZShapeFile`, the time zone of an airport from `python/timezones/`. Kept: rzflight has no time zone lookup |
-| `flyfun-common` (FlyFunCommon), **a revision on main** (`192a254`) | FlyFun sign-in and app tickets (#24). Needs iOS 18.6, the app's target. Pinned to a revision because 0.6.21/0.6.22 aren't tagged yet: **must become the tag (0.6.22 or later) before release**, an exact version as before |
+| `flyfun-common` (FlyFunCommon, FlyFunFlight), **a revision on main** (`192a254`) | FlyFun sign-in and app tickets; the departure field and the weather import (#24). Needs iOS 18.6, the app's target. Pinned to a revision because 0.6.21/0.6.22 aren't tagged yet: **must become the tag (0.6.22 or later) before release**, an exact version as before |
 | `CodeScanner` | the ticket scanner |
 
 - `SwiftUIKit` was dropped in 4.0: its only use was the contact picker, now
@@ -130,6 +130,30 @@ ever gets 60-second tickets (`server-architecture.md`, "FlyFun sign-in").
   path above and, after each test, that no request to the boarding host carries the FlyFun
   token or a cookie, and that a ticket travels only in the body of `airline/flyfun` or `link`.
 
+## Starting a new flight (#24)
+
+As flyfun-forms' `designs/flight-import.md`: every source gives one `FlightDraft`
+(`Source/Import/FlightDraft.swift`) and `FlightViewModel.apply(_:fleet:)` is the only place that
+writes one into the form. The "Start from" menu of a new flight offers:
+
+| Source | How |
+|---|---|
+| FlyFun Weather | FlyFunFlight's `WeatherFlightPickerView` with `FlyFunAccount.session`, then `exportFlight` (a `FlightExchange`). Disabled while not signed in to FlyFun. A 401 from weather signs the app out of FlyFun only |
+| Flight plan on the clipboard | RZFlight's `ICAOFlightPlanParser`. `hasStrings` on appear; the text is read only when the user picks it. A plan without a usable time keeps the form's |
+| A previous flight | Same airports and aircraft, re-dated by forms' rule (`FlightRedate`): same time of day in the origin's zone (UTC if unknown), today if still ahead, else tomorrow |
+| By hand | The form as before |
+
+- What a draft lacks (time, registration) keeps what the form has; gate and flight number are
+  never touched. Once a draft is in, the nearest-airport guess no longer overwrites it.
+- **Aircraft**: the fleet is read at each import; registrations match ignoring case, spaces and
+  dashes (`AircraftMatch`). No match gives a new `Aircraft` without identifier, registered by
+  `FlightEditView.scheduleOrAmend` just before the flight, not at the import. One without a
+  registration isn't registered (the server refuses the flight, as before).
+- **An airport `AirportLookup` doesn't know** is named under the menu until the user picks
+  another (`FlightViewModel.stillMissingAirports`).
+- Moving `FlightRedate` into FlyFunFlight for both apps is a follow-up.
+- **Tests**: `FlightImportTests` (each source, the aircraft match, the re-dating with DST).
+
 ## State and environment
 
 - **Models are `@Observable`** (Observation, iOS 17+), held by views in `@State`; no
@@ -170,6 +194,10 @@ or empty.
   the time zone of the airport it had before. An airport the lookup doesn't know keeps the zone
   it has: none if its code was changed (as before). A save in the first seconds after launch
   waits for the files to load. Nothing shows an unsaved flight's local times.
+- **The departure is entered with FlyFunFlight's `FlightDateTimeField`** (#24): it edits the
+  instant, opens in the origin's zone (from this lookup, `.task(id:)` on the two codes) and
+  offers UTC and the destination's zone. Before 4.0 the date was entered in the phone's zone
+  while the pass shows the origin's.
 - Nothing else opens `airports.db` or the shape file: no `FlyFunBoardingApp.db`, `worker`
   queue, `Airport.find` or `TimeZone.find` any more.
 

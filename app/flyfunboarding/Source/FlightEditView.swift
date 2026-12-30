@@ -26,7 +26,10 @@
 
 
 import SwiftUI
+import UIKit
 import OSLog
+import RZFlight
+import FlyFunFlight
 
 struct FlightEditView: View {
     @Environment(\.remoteService) private var remote
@@ -37,6 +40,15 @@ struct FlightEditView: View {
     @Environment(\.dismiss) var dismiss
     @State private var isPresentingConfirm : Bool = false
     @Environment(\.isEnabled) private var isEnabled;
+    @Environment(FlyFunAccount.self) private var flyfun
+
+    /// Time zones of the two airports, from the offline lookup, for the departure field
+    @State private var originZoneId : String? = nil
+    @State private var destinationZoneId : String? = nil
+    @State private var isPickingWeatherFlight = false
+    @State private var isPickingPreviousFlight = false
+    /// Read on appear without reading the text: the text is read only when the user picks it
+    @State private var clipboardHasText = false
     
     init(flight: Flight,
          mode: FlightViewModel.Mode,
@@ -50,12 +62,25 @@ struct FlightEditView: View {
         VStack {
             ScrollView {
                 VStack {
+                    if self.flightModel.mode == .create {
+                        self.startFromMenu
+                    }
+                    if let summary = self.flightModel.importSummary {
+                        Text(summary)
+                            .standardInfo()
+                    }
+                    ForEach(self.flightModel.stillMissingAirports, id: \.self) { icao in
+                        Text("\(icao) isn't in the app's list of airports. Pick the airport to use instead.")
+                            .standardInfo()
+                            .foregroundStyle(.red)
+                    }
                     AircraftField(aircraft: $flightModel.aircraft)
                         .disabled(self.flightModel.mode == .edit)
-                    HStack {
-                        Text("Departure Date").standardFieldLabel()
-                        DatePicker("", selection: $flightModel.scheduledDepartureDate)
-                    }
+                    // the departure as an instant, entered in the origin's zone by default (#24)
+                    FlightDateTimeField(end: .departure,
+                                        instant: $flightModel.scheduledDepartureDate,
+                                        preferredTimeZoneId: originZoneId,
+                                        timeZoneIds: [originZoneId, destinationZoneId].compactMap { $0 })
                     if self.flightModel.mode == .create {
                         HStack {
                             VStack {
@@ -114,6 +139,26 @@ struct FlightEditView: View {
         .onAppear() {
             self.ticketListViewModel.retrieveTickets(remote: remote)
             self.flightModel.suggestNearestAirport(lookup: airportLookup)
+            self.clipboardHasText = UIPasteboard.general.hasStrings
+        }
+        .task(id: "\(flightModel.origin)-\(flightModel.destination)") {
+            self.originZoneId = await self.airportLookup.timeZone(icao: self.flightModel.origin)?.identifier
+            self.destinationZoneId = await self.airportLookup.timeZone(icao: self.flightModel.destination)?.identifier
+        }
+        .sheet(isPresented: $isPickingWeatherFlight) {
+            if let session = self.flyfun.session {
+                WeatherFlightPickerView(baseURL: self.flyfun.weatherUrl, session: session) { exchange in
+                    self.apply(FlightDraft(exchange))
+                }
+            }
+        }
+        .sheet(isPresented: $isPickingPreviousFlight) {
+            NavigationStack {
+                FlightPicker(flight: Binding(get: { self.flightModel.flight },
+                                             set: { previous in self.apply(FlightDraft(repeating: previous)) })) {
+                    self.isPickingPreviousFlight = false
+                }
+            }
         }
         .onChange(of: changes.tickets) {
             self.ticketListViewModel.retrieveTickets(remote: remote)
@@ -132,12 +177,65 @@ struct FlightEditView: View {
         self.flightModel.origin = self.flightModel.destination
         self.flightModel.destination = save
     }
-    func scheduleOrAmend() {
-        let newFlight = self.flightModel.flight
-        let mode = self.flightModel.mode
+    /// Where a new flight can start from (#24). Each source gives a `FlightDraft`, which only
+    /// `FlightViewModel.apply` writes into the form; by hand is the form itself.
+    private var startFromMenu : some View {
+        Menu {
+            Button(action: { self.isPickingWeatherFlight = true }) {
+                Label("FlyFun Weather", systemImage: "cloud.sun")
+            }
+            .disabled(!self.flyfun.isSignedIn)
+            Button(action: self.importClipboard) {
+                Label("Flight plan on the clipboard", systemImage: "doc.on.clipboard")
+            }
+            .disabled(!self.clipboardHasText)
+            Button(action: { self.isPickingPreviousFlight = true }) {
+                Label("A previous flight", systemImage: "clock.arrow.circlepath")
+            }
+            if !self.flyfun.isSignedIn {
+                Text("Sign in with FlyFun in Settings to import from Weather")
+            }
+        } label: {
+            Label("Start from", systemImage: "square.and.arrow.down")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The clipboard is read only here, when the user asked for it
+    private func importClipboard() {
+        guard let text = UIPasteboard.general.string,
+              let draft = FlightDraft(flightPlan: text, keepingTimeOf: self.flightModel.scheduledDepartureDate)
+        else {
+            self.flightModel.importSummary = String(localized: "No ICAO flight plan on the clipboard")
+            return
+        }
+        self.apply(draft)
+    }
+
+    /// The aircraft list is read for each import, so a registration matches the fleet as it is
+    private func apply(_ draft : FlightDraft) {
         ErrorReporter.run {
+            let fleet = try await self.remote.retrieveAircraftList()
+            self.flightModel.apply(draft, fleet: fleet)
+            await self.flightModel.checkAirports(lookup: self.airportLookup)
+        }
+    }
+
+    func scheduleOrAmend() {
+        let flight = self.flightModel.flight
+        let mode = self.flightModel.mode
+        let registerAircraft = mode == .create && self.flightModel.aircraftNeedsRegistering
+        ErrorReporter.run {
+            var toSave = flight
+            if registerAircraft {
+                // an imported aircraft the fleet didn't have: created now, not at the import
+                let registered = try await self.remote.registerAircraft(aircraft: toSave.aircraft)
+                self.flightModel.aircraft = registered
+                toSave = toSave.with(aircraft: registered)
+                self.changes.aircraftChanged()
+            }
             // the time zones are what the boarding pass shows the times in
-            let newFlight = await self.airportLookup.withTimeZones(newFlight)
+            let newFlight = await self.airportLookup.withTimeZones(toSave)
             switch mode {
             case .edit:
                 self.remoteCompletion(flight: try await self.remote.amendFlight(flight: newFlight), mode: .edit)
