@@ -239,7 +239,7 @@ struct FlightEditView: View {
     }
 
     /// The aircraft list is read for each import, so a registration matches the fleet as it is.
-    /// If it can't be read the import still lands; saving then registers the aircraft.
+    /// If it can't be read the import still lands; saving reads it again before registering.
     private func apply(_ draft : FlightDraft) {
         ErrorReporter.run {
             let fleet = (try? await self.remote.retrieveAircraftList()) ?? []
@@ -256,7 +256,15 @@ struct FlightEditView: View {
             var toSave = flight
             if registerAircraft {
                 // an imported aircraft the fleet didn't have: created now, not at the import
-                let registered = try await self.remote.registerAircraft(aircraft: toSave.aircraft)
+                // unless the fleet has it after all: the import goes on when it can't read the list
+                let fleet = try await self.remote.retrieveAircraftList()
+                let registered : Aircraft
+                if let known = AircraftMatch.match(toSave.aircraft.registration, in: fleet) {
+                    registered = known
+                } else {
+                    registered = try await self.remote.registerAircraft(aircraft: toSave.aircraft)
+                }
+                // the form keeps it: if saving the flight fails, a retry doesn't register again
                 self.flightModel.aircraft = registered
                 toSave = toSave.with(aircraft: registered)
                 self.changes.aircraftChanged()
