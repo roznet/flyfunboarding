@@ -130,6 +130,28 @@ final class AccountModel : RemoteSessionStore {
         Settings.shared.userFullName = fullName
     }
     
+    // MARK: - The message about FlyFun after an update to 4.0 (#25)
+    
+    /// `MainView` shows `WelcomeView` until it is read
+    private(set) var showsWelcome : Bool = false
+    
+    /// At launch, before anyone can sign in: an airline on this device means an update. Anyone
+    /// else is new, and must not be taken for an update at the next launch. An airline already
+    /// connected to FlyFun has nothing to learn from the message.
+    func checkWelcome() {
+        guard Settings.shared.flyfunWelcomeSeen != true else { return }
+        if self.isReturning && !self.isLinkedToFlyFun {
+            self.showsWelcome = true
+        }else{
+            Settings.shared.flyfunWelcomeSeen = true
+        }
+    }
+    
+    func welcomeRead() {
+        Settings.shared.flyfunWelcomeSeen = true
+        self.showsWelcome = false
+    }
+    
     // MARK: - RemoteSessionStore
     
     var currentAirline: Airline? {

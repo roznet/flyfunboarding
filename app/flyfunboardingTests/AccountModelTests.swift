@@ -64,6 +64,75 @@ final class AccountModelTests: XCTestCase {
         XCTAssertEqual(afterSignOut, .notSignedIn)
     }
 
+    // MARK: - The message after an update to 4.0 (#25)
+
+    /// Runs `body` with this airline on the device and the message never read, then puts back
+    /// the simulator's keychain
+    @MainActor
+    private func withDevice(airline identifier : String?, linked : Bool = false, _ body : () throws -> Void) rethrows {
+        let saved = (AppSettings.shared.airlineIdentifier, AppSettings.shared.flyfunLinkedAirline, AppSettings.shared.flyfunWelcomeSeen)
+        defer {
+            AppSettings.shared.airlineIdentifier = saved.0
+            AppSettings.shared.flyfunLinkedAirline = saved.1
+            AppSettings.shared.flyfunWelcomeSeen = saved.2
+        }
+        AppSettings.shared.airlineIdentifier = identifier
+        AppSettings.shared.flyfunLinkedAirline = linked ? (identifier ?? "") : ""
+        AppSettings.shared.flyfunWelcomeSeen = nil
+        try body()
+    }
+
+    @MainActor
+    func testWelcomeIsShownOnceAfterAnUpdate() {
+        withDevice(airline: "invented") {
+            let account = AccountModel()
+            XCTAssertFalse(account.showsWelcome)
+            account.checkWelcome()
+            XCTAssertTrue(account.showsWelcome)
+
+            // closed without reading it: still there at the next launch
+            let relaunched = AccountModel()
+            relaunched.checkWelcome()
+            XCTAssertTrue(relaunched.showsWelcome)
+
+            relaunched.welcomeRead()
+            XCTAssertFalse(relaunched.showsWelcome)
+            let later = AccountModel()
+            later.checkWelcome()
+            XCTAssertFalse(later.showsWelcome)
+        }
+    }
+
+    /// A new user has an airline from the second launch on: that is not an update
+    @MainActor
+    func testWelcomeIsNeverShownToANewUser() {
+        withDevice(airline: nil) {
+            let first = AccountModel()
+            first.checkWelcome()
+            XCTAssertFalse(first.showsWelcome)
+
+            AppSettings.shared.airlineIdentifier = "invented"
+            let second = AccountModel()
+            second.checkWelcome()
+            XCTAssertFalse(second.showsWelcome)
+        }
+    }
+
+    @MainActor
+    func testWelcomeIsNotShownForAConnectedAirline() {
+        withDevice(airline: "invented", linked: true) {
+            let account = AccountModel()
+            account.checkWelcome()
+            XCTAssertFalse(account.showsWelcome)
+
+            // nor after disconnecting it
+            AppSettings.shared.flyfunLinkedAirline = ""
+            let later = AccountModel()
+            later.checkWelcome()
+            XCTAssertFalse(later.showsWelcome)
+        }
+    }
+
     @MainActor
     func testDataChanges() {
         let changes = DataChanges()

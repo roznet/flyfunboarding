@@ -91,6 +91,16 @@
         }
       }
     },
+    "An airline connected to it is deleted too. Yours isn't connected, and stays, unless you connected it on another device.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une compagnie reliée à ce compte est supprimée aussi. La vôtre n'y est pas reliée et reste, sauf si vous l'avez reliée sur un autre appareil."
+          }
+        }
+      }
+    },
     "Are you sure?": {
       "localizations": {
         "fr": {
@@ -101,22 +111,22 @@
         }
       }
     },
-    "Are you sure? This can't be undone": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Êtes-vous sûr ? C'est définitif"
-          }
-        }
-      }
-    },
     "Boarding Pass Color": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Couleur de la carte d'embarquement"
+          }
+        }
+      }
+    },
+    "Boarding is now part of FlyFun": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boarding fait maintenant partie de FlyFun"
           }
         }
       }
@@ -241,6 +251,16 @@
         }
       }
     },
+    "Couldn't confirm that your FlyFun account was deleted. You are still signed in: check your connection and try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de confirmer la suppression de votre compte FlyFun. Vous êtes toujours connecté : vérifiez votre connexion et réessayez."
+          }
+        }
+      }
+    },
     "Couldn't reach the server. Check your connection and try again.": {
       "localizations": {
         "fr": {
@@ -291,12 +311,22 @@
         }
       }
     },
-    "Delete all your Data": {
+    "Delete FlyFun account": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Supprimer toutes vos données"
+            "value": "Supprimer le compte FlyFun"
+          }
+        }
+      }
+    },
+    "Delete your FlyFun account?": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer votre compte FlyFun ?"
           }
         }
       }
@@ -457,6 +487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "FlyFun n'a pas accepté la connexion. Si vous avez utilisé un code, vérifiez-le ou demandez-en un nouveau."
+          }
+        }
+      }
+    },
+    "FlyFun didn't delete your account, and you are still signed in. Your session may have ended: sign out, sign in again, then try once more.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FlyFun n'a pas supprimé votre compte, et vous êtes toujours connecté. Votre session a peut-être expiré : déconnectez-vous, reconnectez-vous, puis réessayez."
           }
         }
       }
@@ -661,6 +701,16 @@
         }
       }
     },
+    "People, documents and flights in the FlyFun Forms app stay on your devices.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les personnes, documents et vols de l'app FlyFun Forms restent sur vos appareils."
+          }
+        }
+      }
+    },
     "Please sign in again to continue with your Airline. Your passengers, flights and tickets are still there.": {
       "localizations": {
         "fr": {
@@ -791,6 +841,16 @@
         }
       }
     },
+    "Sign in with Apple": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se connecter avec Apple"
+          }
+        }
+      }
+    },
     "Sign in with Apple again to confirm that this airline is yours.": {
       "localizations": {
         "fr": {
@@ -867,6 +927,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connectez-vous avec votre compte FlyFun pour y relier votre compagnie."
+          }
+        }
+      }
+    },
+    "Sign in with your FlyFun account. Your passengers and flights are kept; if we can't find them, you can start fresh.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectez-vous avec votre compte FlyFun. Vos passagers et vos vols sont conservés ; si nous ne les retrouvons pas, vous pourrez repartir de zéro."
           }
         }
       }
@@ -1052,6 +1122,36 @@
         }
       }
     },
+    "This can't be undone.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette action est irréversible."
+          }
+        }
+      }
+    },
+    "This deletes the account you use for all FlyFun apps, with your FlyFun Weather data (flights, briefings, aircraft, settings) and your FlyFun Forms data on our server.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le compte que vous utilisez pour toutes les apps FlyFun sera supprimé, avec vos données FlyFun Weather (vols, briefings, avions, réglages) et vos données FlyFun Forms sur notre serveur."
+          }
+        }
+      }
+    },
+    "This deletes your airline with its aircraft, flights, passengers and tickets. It can't be undone. Your FlyFun account isn't deleted.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre compagnie sera supprimée avec ses avions, vols, passagers et billets. C'est définitif. Votre compte FlyFun n'est pas supprimé."
+          }
+        }
+      }
+    },
     "This phone has the airline %@, which isn't connected to your FlyFun account. If it is yours, connect it to keep its flights and passengers. Or start fresh with the airline of your FlyFun account.": {
       "localizations": {
         "fr": {
@@ -1162,6 +1262,16 @@
         }
       }
     },
+    "You are still signed in, and your passengers and flights are kept. To use your FlyFun account, the same as for FlyFun Weather and FlyFun Forms, connect your airline to it in Account and Settings (the gear button).": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous êtes toujours connecté, et vos passagers et vos vols sont conservés. Pour utiliser votre compte FlyFun, le même que pour FlyFun Weather et FlyFun Forms, reliez-y votre compagnie dans Compte et réglages (le bouton en forme d'engrenage)."
+          }
+        }
+      }
+    },
     "You can sign out or delete your airline and all its data. Deleting your data can't be undone.": {
       "localizations": {
         "fr": {
@@ -1182,6 +1292,26 @@
         }
       }
     },
+    "Your FlyFun account has been deleted.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre compte FlyFun a été supprimé."
+          }
+        }
+      }
+    },
+    "Your airline is connected to it, so it goes too, with its flights, passengers and tickets: it stops working within about an hour, and is deleted within about two days.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre compagnie y est reliée, elle sera donc supprimée aussi, avec ses vols, ses passagers et ses billets : elle cessera de fonctionner d'ici une heure environ, et sera supprimée d'ici deux jours environ."
+          }
+        }
+      }
+    },
     "Your airline is connected to your FlyFun account.": {
       "localizations": {
         "fr": {
@@ -1198,16 +1328,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Votre session a expiré. Veuillez vous reconnecter."
-          }
-        }
-      }
-    },
-    "Sign in with Apple": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se connecter avec Apple"
           }
         }
       }
