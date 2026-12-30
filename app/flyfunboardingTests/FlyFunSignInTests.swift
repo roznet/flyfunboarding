@@ -152,11 +152,47 @@ final class FlyFunSignInTests : XCTestCase {
         store.token = "ffb_old"
         try answerFlyFun("new1")
         FakeServer.answer("POST /airline/old1/link", 401, json: Data("{\"detail\": \"invalid token\"}".utf8))
+        FakeServer.answer("GET /airline/old1", 401, json: Data("{\"detail\": \"invalid token\"}".utf8))
 
         let outcome = try await signIn.signIn(device: DeviceAirline(airlineIdentifier: "old1", token: "ffb_old"))
 
         guard case .oldAirlineNeedsApple = outcome else { return XCTFail("\(outcome)") }
-        XCTAssertNotEqual(store.token, "ffb_flyfun", "the new airline isn't started without asking")
+        XCTAssertEqual(requests("/airline/old1").first?.request.value(forHTTPHeaderField: "Authorization"), "Bearer ffb_old",
+                       "the token is checked with the airline before it is forgotten")
+        XCTAssertNil(store.token, "the airline refused it: forgotten")
+        XCTAssertNotEqual(store.currentAirline?.airlineIdentifier, "new1", "the new airline isn't started without asking")
+    }
+
+    /// The server answers 401 to a bad ticket too: that must not cost the device its token
+    func testARefusedTicketOnLinkKeepsTheOldToken() async throws {
+        store.currentAirline = airline("old1", apple: "001234.test.1234")
+        store.token = "ffb_old"
+        try answerFlyFun("new1")
+        FakeServer.answer("POST /airline/old1/link", 401, json: Data("{\"detail\": \"invalid ticket\"}".utf8))
+        try FakeServer.answer("GET /airline/old1", with: airline("old1", apple: "001234.test.1234"))
+
+        do {
+            _ = try await signIn.signIn(device: DeviceAirline(airlineIdentifier: "old1", token: "ffb_old"))
+            XCTFail("did not throw")
+        } catch {
+            XCTAssertEqual(error as? FlyFunSignInError, .ticketRefused)
+        }
+        XCTAssertEqual(store.token, "ffb_old")
+        XCTAssertFalse(store.expired)
+        XCTAssertEqual(store.currentAirline?.airlineIdentifier, "old1")
+    }
+
+    func testConnectWithARefusedTicketKeepsTheSession() async throws {
+        FakeServer.answer("POST /airline/air1/link", 401, json: Data("{\"detail\": \"invalid ticket\"}".utf8))
+        try FakeServer.answer("GET /airline/air1", with: store.currentAirline!)
+        do {
+            try await signIn.linkCurrentAirline()
+            XCTFail("did not throw")
+        } catch {
+            XCTAssertEqual(error as? FlyFunSignInError, .ticketRefused)
+        }
+        XCTAssertEqual(store.token, "ffb_test")
+        XCTAssertFalse(store.expired)
     }
 
     // MARK: - Updating from 3.0: no token
@@ -221,6 +257,14 @@ final class FlyFunSignInTests : XCTestCase {
         XCTAssertFalse(flyfun.isSignedIn, "the FlyFun token is cleared")
         XCTAssertEqual(store.token, "ffb_test", "the airline's session goes on")
         XCTAssertFalse(store.expired)
+    }
+
+    /// The FlyFun cookie's domain covers the boarding server: its session keeps no cookies
+    func testTheBoardingSessionHasNoCookies() {
+        let configuration = RemoteService.ownSession().configuration
+        XCTAssertNil(configuration.httpCookieStorage)
+        XCTAssertFalse(configuration.httpShouldSetCookies)
+        XCTAssertEqual(configuration.httpCookieAcceptPolicy, .never)
     }
 
     func testNoTicketWithoutAFlyFunAccount() async {

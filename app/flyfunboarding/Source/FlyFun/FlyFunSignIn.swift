@@ -19,6 +19,11 @@ enum FlyFunSignInError : LocalizedError, Equatable {
     /// The airline is linked to another FlyFun account, or this FlyFun account to another
     /// airline that has data (409)
     case linkedElsewhere
+    /// The boarding server refused the ticket (expired, used, or weather and the server
+    /// disagree): nothing changed, try again
+    case ticketRefused
+    /// The airline refused the token this device kept for it
+    case oldTokenRefused
 
     var errorDescription: String? {
         switch self {
@@ -32,6 +37,10 @@ enum FlyFunSignInError : LocalizedError, Equatable {
             return String(localized: "Couldn't reach the server. Check your connection and try again.")
         case .linkedElsewhere:
             return String(localized: "This airline is already connected to another FlyFun account, or this FlyFun account already has another airline with data.")
+        case .ticketRefused:
+            return String(localized: "FlyFun sign-in was refused. Nothing changed, please try again.")
+        case .oldTokenRefused:
+            return String(localized: "Your session has ended. Please sign in again.")
         }
     }
 }
@@ -97,9 +106,9 @@ struct FlyFunSignIn {
             return .signedIn(airline)
         } catch FlyFunSignInError.linkedElsewhere {
             return .oldAirlineLinkedElsewhere(found: found)
-        } catch RemoteError.sessionExpired, RemoteError.server(status: 401) {
-            // the old token is gone (revoked, expired; RemoteService has forgotten it if it was
-            // the session's): only Apple can still prove the airline is ours
+        } catch FlyFunSignInError.oldTokenRefused {
+            // the old token is gone (revoked, expired; checked with the airline itself, not
+            // assumed from the link's 401): only Apple can still prove the airline is ours
             return .oldAirlineNeedsApple(found: found)
         }
     }
@@ -111,6 +120,7 @@ struct FlyFunSignIn {
         guard let identifier = self.remote.store.airlineIdentifier,
               let bearer = self.remote.store.authorizationBearer
         else { throw RemoteError.notSignedIn }
+        guard bearer.hasPrefix("Bearer ") else { throw RemoteError.notSignedIn }
         let token = String(bearer.dropFirst("Bearer ".count))
         let airline = try await self.remote.link(airlineIdentifier: identifier, token: token,
                                                  ticket: try await self.flyfun.boardingTicket())
