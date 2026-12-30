@@ -134,6 +134,8 @@ struct FlightEditView: View {
         let newFlight = self.flightModel.flight
         let mode = self.flightModel.mode
         ErrorReporter.run {
+            // the time zones are what the boarding pass shows the times in
+            let newFlight = await AirportLookup.shared.withTimeZones(newFlight)
             switch mode {
             case .edit:
                 self.remoteCompletion(flight: try await RemoteService.shared.amendFlight(flight: newFlight), mode: .edit)

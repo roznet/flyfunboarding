@@ -40,7 +40,7 @@ struct ScanTicketView: View {
     @State  var status : Status = .scanning
     @State var ticket : Ticket = Ticket.defaultTicket
     @State var validColor : Color = Color.green
-    @State var validText : String = "Valid Ticket"
+    @State var validText : String = String(localized: "Valid Ticket")
     /// The code that couldn't be checked: the camera sees it again every couple of seconds,
     /// and asking again at once would only repeat the same alert
     @State private var uncheckedString : String? = nil
@@ -65,10 +65,10 @@ struct ScanTicketView: View {
                         self.ticket = ticket
                         if self.ticket.validToday {
                             self.validColor = Color.green
-                            self.validText = "Welcome on Board"
+                            self.validText = String(localized: "Welcome on Board")
                         }else{
                             self.validColor = Color.purple
-                            self.validText = "Not for today"
+                            self.validText = String(localized: "Not for today")
                         }
                     }catch RemoteError.server(let status) where Self.refusals.contains(status) {
                         // the server refused the signature or doesn't know the ticket

@@ -79,13 +79,11 @@ struct AirportField: View {
     
     func sync(){
         let currentICAO = self.icao
-        FlyFunBoardingApp.worker.async {
-            if let airport = Airport.find(icao: currentICAO) {
-                DispatchQueue.main.async {
-                    self.name = airport.name
-                    self.choice = self.icao
-                    Settings.shared.notice(lastAirportIdent: currentICAO)
-                }
+        Task { @MainActor in
+            if let airport = await AirportLookup.shared.airport(icao: currentICAO) {
+                self.name = airport.name
+                self.choice = self.icao
+                Settings.shared.notice(lastAirportIdent: currentICAO)
             }
         }
     }

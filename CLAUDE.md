@@ -4,7 +4,7 @@ iOS app (`app/`, SwiftUI) and its server (`server/`, FastAPI + MySQL, https://bo
 to issue joke boarding passes for private flights, with Apple Wallet passes. Public repo.
 
 Start with `designs/INDEX.md`. The live docs are `server-architecture.md`, `ios-app.md`,
-`ios-server-contract.md` and `deployment.md`; the others are history of the PHP migration.
+`ios-server-contract.md` and `deployment.md`; `designs/archive/` is history of the PHP migration.
 
 ## Layout
 

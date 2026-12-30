@@ -46,22 +46,22 @@ struct InitialSigninView: View {
                 Image("FlyFunLogo")
                     .imageScale(.large)
                     .foregroundColor(.accentColor)
-                Text(NSLocalizedString("Welcome to FlyFun Boarding", comment: ""))
+                Text(String(localized: "Welcome to FlyFun Boarding"))
                     .font(.title)
                     .bold()
                     .multilineTextAlignment(.center)
                     .padding()
                 if isReturning {
-                    Text(NSLocalizedString("Please sign in again to continue with your Airline. Your passengers, flights and tickets are still there.", comment: "")).multilineTextAlignment(.center)
+                    Text(String(localized: "Please sign in again to continue with your Airline. Your passengers, flights and tickets are still there.")).multilineTextAlignment(.center)
                 }else{
-                    Text(NSLocalizedString("To create your Airline, and start issuing boarding pass, give it a name and Sign In With Apple", comment: "")).multilineTextAlignment(.center)
+                    Text(String(localized: "To create your Airline, and start issuing boarding pass, give it a name and Sign In With Apple")).multilineTextAlignment(.center)
                 }
             }
             Spacer()
             VStack{
                 HStack{
-                    Text( NSLocalizedString("Airline Name", comment: ""))
-                    TextField(NSLocalizedString("My Airline", comment: ""), text: $airlineName)
+                    Text( String(localized: "Airline Name"))
+                    TextField(String(localized: "My Airline"), text: $airlineName)
                         .textFieldStyle(.roundedBorder)
                         .onChange(of: airlineName) {
                             _,value in
@@ -72,7 +72,7 @@ struct InitialSigninView: View {
             Spacer()
             VStack {
                 if isTextFieldEmpty {
-                    Text(NSLocalizedString("Enter a name to enable sign in", comment: ""))
+                    Text(String(localized: "Enter a name to enable sign in"))
                         .foregroundColor(.secondary)
                 }else{
                     if colorScheme.self == .dark {
@@ -84,7 +84,7 @@ struct InitialSigninView: View {
                     }
                 }
                 if signInFailed {
-                    Text(NSLocalizedString("Sign in failed, please try again", comment: ""))
+                    Text(String(localized: "Sign in failed, please try again"))
                         .foregroundColor(.red)
                 }
             }

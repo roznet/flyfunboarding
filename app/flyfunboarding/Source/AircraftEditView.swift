@@ -70,7 +70,7 @@ struct AircraftEditView: View {
                 StandardEditButtons(mode: self.aircraftModel.mode,
                                     submit: self.aircraftModel.submitText,
                                     delete: "Delete",
-                                    deleteMessage: self.flightListViewModel.flights.isEmpty ? nil : NSLocalizedString("This also deletes the flights of this aircraft and their tickets.", comment: ""),
+                                    deleteMessage: self.flightListViewModel.flights.isEmpty ? nil : String(localized: "This also deletes the flights of this aircraft and their tickets."),
                                     submitAction: save,
                                     deleteAction: cancel)
                 if self.flightListViewModel.flights.count > 0 {

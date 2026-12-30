@@ -68,8 +68,10 @@ class MatchedAirport : ObservableObject {
             self.coord = c
             Settings.shared.lastLatitude = c.latitude
             Settings.shared.lastLongitude = c.longitude
-            if let found = FlyFunBoardingApp.knownAirports?.nearestAirport(coord: self.coord) {
-                cb(found.icao)
+            Task { @MainActor in
+                if let found = await AirportLookup.shared.nearest(to: c) {
+                    cb(found.icao)
+                }
             }
             
         }
@@ -83,15 +85,11 @@ class MatchedAirport : ObservableObject {
             self.searching = true
         }
         
-        FlyFunBoardingApp.worker.async {
-            if let found = FlyFunBoardingApp.knownAirports?.nearestMatching(coord: self.coord, needle: text, count: 20) {
-                DispatchQueue.main.async {
-                    DispatchQueue.synchronized(self){
-                        self.suggestions = found
-                        self.searching = false
-                    }
-                }
-            }else{
+        let coord = self.coord
+        Task { @MainActor in
+            let found = await AirportLookup.shared.matching(text, near: coord)
+            DispatchQueue.synchronized(self){
+                self.suggestions = found
                 self.searching = false
             }
         }
