@@ -28,6 +28,7 @@ FlyFun Weather server counts too, not only the boarding server.
 
 **Privacy policy URL:** unchanged, the page that shows `privacy.md`.
 
-The privacy manifest must declare the same types: `NSPrivacyCollectedDataTypeName`,
+The privacy manifest must declare the same types, as values of `NSPrivacyCollectedDataType`:
+`NSPrivacyCollectedDataTypeName`,
 `NSPrivacyCollectedDataTypeEmailAddress` (to add to PR #19's list), `NSPrivacyCollectedDataTypeUserID`,
 `NSPrivacyCollectedDataTypeOtherUserContent`, each linked, not tracking, App Functionality.

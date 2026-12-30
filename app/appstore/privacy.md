@@ -21,7 +21,7 @@ Anyone with a ticket's link can open its boarding pass page and add the pass to 
 
 Data Deletion
 Deleting a ticket, a flight or an aircraft in the app removes it from our servers, with a flight's or aircraft's tickets. Deleting your airline (Account and Settings, Delete Airline) permanently removes all your boarding data from our servers: your airline, aircraft, flights, passengers, tickets, access tokens, signing keys and the link to your FlyFun account. Once deleted, it cannot be retrieved or restored. It does not delete your FlyFun account, which FlyFun Weather and FlyFun Forms use too.
-Deleting your FlyFun account is a separate choice, in Account and Settings or in FlyFun Weather's settings, and deletes the account and its data on FlyFun. An airline connected to a deleted FlyFun account stops working at once, and is deleted with all its data within a few days.
+Deleting your FlyFun account is a separate choice, in FlyFun Weather's settings (https://weather.flyfun.aero/settings.html), and deletes the account and its data on FlyFun. An airline connected to a deleted FlyFun account stops working at once, and is deleted with all its data within a few days.
 The app cannot yet delete a single passenger from the server: their name is removed when the airline is deleted. A passenger who wants their name removed can ask the pilot who issued the ticket, or contact us.
 
 Data Storage

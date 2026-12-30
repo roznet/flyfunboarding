@@ -50,8 +50,8 @@ xcodebuild test -project app/flyfunboarding.xcodeproj -scheme flyfunboarding \
 Local server for the simulator and the contract test: `/devserver` (https on 8443, tmux `boarding`).
 
 CI: `server-tests.yml` runs the server's suite on PRs and `main`. `ios-build.yml` compiles the
-app and runs its unit tests on a simulator on every push touching `app/` outside `app/appstore/` (not the contract
-test). The review bot only reads code.
+app and runs its unit tests on a simulator on every push touching `app/` outside
+`app/appstore/` (not the contract test). The review bot only reads code.
 
 ## Things that bite
 
