@@ -5,7 +5,7 @@ FlyFun Boarding is an open-source app. We encourage users and developers to revi
 
 Signing In
 From version 4.0 you sign in with your FlyFun account, the same one as FlyFun Weather and FlyFun Forms (Sign in with Apple, Google or an email code). That sign-in happens on the FlyFun Weather server, under its own privacy policy (https://weather.flyfun.aero/privacy.html): your email address and name stay there. The boarding server never sees them, nor your FlyFun login.
-To sign in to the boarding server, the app asks FlyFun for a ticket that is valid for 60 seconds and can be used once, and sends only that ticket. The boarding server checks it with FlyFun, gets your FlyFun user id, and keeps it with your airline. Afterwards it reads only three things about your FlyFun account: that it still exists, that it is approved, and when you last logged out everywhere.
+To sign in to the boarding server, the app asks FlyFun for a ticket that is valid for 60 seconds and can be used once, and sends only that ticket. The boarding server checks it with FlyFun, gets your FlyFun user id, and keeps it with your airline. Every hour it asks FlyFun only three things about your account: that it still exists, that it is approved, and when you last logged out everywhere.
 Airlines created before 4.0 signed in with Sign in with Apple directly, and keep working that way until they are connected to a FlyFun account.
 
 What the Server Stores
@@ -21,7 +21,7 @@ Anyone with a ticket's link can open its boarding pass page and add the pass to 
 
 Data Deletion
 Deleting a ticket, a flight or an aircraft in the app removes it from our servers, with a flight's or aircraft's tickets. Deleting your airline (Account and Settings, Delete Airline) permanently removes all your boarding data from our servers: your airline, aircraft, flights, passengers, tickets, access tokens, signing keys and the link to your FlyFun account. Once deleted, it cannot be retrieved or restored. It does not delete your FlyFun account, which FlyFun Weather and FlyFun Forms use too.
-Deleting your FlyFun account is a separate choice, in FlyFun Weather's settings (https://weather.flyfun.aero/settings.html), and deletes the account and its data on FlyFun. An airline connected to a deleted FlyFun account stops working at once, and is deleted with all its data within a few days.
+Deleting your FlyFun account is a separate choice, in FlyFun Weather's settings (https://weather.flyfun.aero/settings.html), and deletes the account and its data on FlyFun. An airline connected to a deleted FlyFun account normally stops working within an hour, and is deleted with all its data within two days.
 The app cannot yet delete a single passenger from the server: their name is removed when the airline is deleted. A passenger who wants their name removed can ask the pilot who issued the ticket, or contact us.
 
 Data Storage

@@ -16,8 +16,8 @@ nor the FlyFun login itself.
 To sign in to the boarding server, the app asks FlyFun for a ticket that is valid for 60
 seconds and can be used once, and sends only that ticket. The boarding server checks it with
 FlyFun, which answers with the FlyFun user id and how the account signs in (for example
-"apple"), and the boarding server keeps the user id with the airline. Afterwards it reads
-three things about that user from FlyFun: that the account still exists, that it is approved,
+"apple"), and the boarding server keeps the user id with the airline. Every hour
+it asks FlyFun three things about that user: that the account still exists, that it is approved,
 and when it last logged out everywhere. Nothing else about the account.
 
 Airlines created before 4.0 signed in with Sign in with Apple directly. Until they are
@@ -79,8 +79,8 @@ In the app:
   which FlyFun Weather and FlyFun Forms use too.
 - **The FlyFun account**: deleting it is a separate choice, in FlyFun Weather's settings
   (https://weather.flyfun.aero/settings.html). It deletes the account and its data on FlyFun (see FlyFun
-  Weather's privacy policy). An airline connected to a deleted FlyFun account stops working
-  at once, and the boarding server deletes it, with all its data, within a few days.
+  Weather's privacy policy). An airline connected to a deleted FlyFun account normally stops working
+  within an hour, and the boarding server deletes it, with all its data, within two days.
 - **A single passenger**: the app cannot delete one passenger from the server yet; their name
   is removed when the airline is deleted.
 
