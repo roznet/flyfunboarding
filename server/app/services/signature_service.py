@@ -9,6 +9,7 @@ Mirrors PHP Signature.php behavior:
 """
 import hashlib
 import base64
+import logging
 import os
 import re
 from pathlib import Path
@@ -19,6 +20,8 @@ from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.backends import default_backend
 
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 # Key files are named after the airline's apple_identifier (which the caller chooses) or a
 # random key_name (airline_key_name):
@@ -216,8 +219,14 @@ class SignatureService:
         """Delete the key pair of base_name, if any."""
         if not is_safe_key_name(base_name):
             return
+        found = False
         for ext in ("pem", "pub"):
-            (Path(settings.KEYS_PATH) / f"{base_name}.{ext}").unlink(missing_ok=True)
+            path = Path(settings.KEYS_PATH) / f"{base_name}.{ext}"
+            found |= path.exists()
+            path.unlink(missing_ok=True)
+        if found:
+            # Can't be undone: the airline's tickets are no longer valid. Never the key name
+            logger.warning("Key pair of a deleted airline removed")
 
     def export_public_keys(self) -> dict[str, str]:
         """

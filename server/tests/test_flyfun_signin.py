@@ -820,6 +820,39 @@ async def test_two_merged_accounts_with_an_airline_each_keep_both(client, api, f
         assert await get(client, api, airline, airline["token"]) == 200
 
 
+async def test_one_refresh_at_a_time(client, api, flyfun, monkeypatch):
+    """The hourly loop and a sign-in's refresh never ask FlyFun together."""
+    await sign_in(client, api, flyfun.ticket(await flyfun.add_user()))
+    running, most = 0, 0
+
+    async def slow_flyfun(request):
+        nonlocal running, most
+        running += 1
+        most = max(most, running)
+        await asyncio.sleep(0.05)
+        running -= 1
+        return await flyfun.handler(request)
+
+    monkeypatch.setattr(flyfun_ticket, "transport", httpx.MockTransport(slow_flyfun))
+    await asyncio.gather(refresh(), refresh(), refresh())
+    assert most == 1 and len(flyfun.users_calls) == 3
+
+
+async def test_removing_a_key_pair_is_logged_without_its_name(client, api, flyfun, caplog):
+    user = await flyfun.add_user()
+    gone = await sign_in(client, api, flyfun.ticket(user))
+    await client.get(
+        f"{api}/airline/{gone['airline_identifier']}/keys", headers=bearer(gone["token"])
+    )
+    key_name = (await json_of(gone["airline_id"]))["key_name"]
+    await flyfun.delete_user(user)
+    now = time.time()
+    await refresh(now)
+    assert await refresh(now + CONFIRMED) == 1
+    assert "Key pair of a deleted airline removed" in caplog.text
+    assert key_name not in caplog.text
+
+
 async def test_users_are_asked_500_at_a_time(flyfun):
     handles = [f"{i:064x}" for i in range(501)]
     states = await flyfun_users.user_states(handles)
