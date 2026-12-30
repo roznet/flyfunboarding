@@ -99,8 +99,12 @@ struct PassengerListView: View {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let names = try PassengerCSV.names(from: try Data(contentsOf: url))
-            self.importPreview = IdentifiedPreview(preview: PassengerCSV.preview(
-                names, existingNames: self.passengerListViewModel.passengers.map { $0.formattedName }))
+            // compared with the passengers on the server now, not the list as last loaded
+            ErrorReporter.run {
+                let existing = try await self.remote.retrievePassengerList()
+                self.importPreview = IdentifiedPreview(preview: PassengerCSV.preview(
+                    names, existingNames: existing.map { $0.formattedName }))
+            }
         } catch {
             self.importError = error.localizedDescription
         }

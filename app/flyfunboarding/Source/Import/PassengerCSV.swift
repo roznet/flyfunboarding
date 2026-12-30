@@ -49,8 +49,11 @@ enum PassengerCSV {
             case .noHeader:
                 return String(localized: "The file is empty.", comment: "CSV import")
             case .missingColumns(let columns):
-                let names = columns.joined(separator: ", ")
-                return String(localized: "The file has no \(names) column.", comment: "CSV import: missing column names")
+                if columns.count > 1 {
+                    return String(localized: "The file has no First Name and Last Name columns.", comment: "CSV import")
+                }
+                let name = columns.first ?? ""
+                return String(localized: "The file has no \(name) column.", comment: "CSV import: missing column name")
             }
         }
     }
