@@ -32,9 +32,13 @@ import CryptoKit
 struct Flight : Codable, Identifiable, Hashable, Equatable{
     struct ICAO : Codable, Identifiable {
         var id : Int { return icao.hashValue }
+        /// Changing it forgets the time zone: `AirportLookup.withTimeZones` sets it again
+        /// before the flight is sent
         var icao : String {
             didSet {
-                self.timezone = TimeZone.find(icao: self.icao)
+                if icao != oldValue {
+                    self.timezoneIdentifier = nil
+                }
             }
         }
         var timezoneIdentifier : String? = nil
@@ -44,10 +48,8 @@ struct Flight : Codable, Identifiable, Hashable, Equatable{
         }
         init(icao: String) {
             self.icao = icao
-            self.timezone = TimeZone.find(icao: self.icao)
         }
         
-        lazy var airport : Airport? = { try? Airport(db: FlyFunBoardingApp.db, ident: self.icao) }()
         var timezone : TimeZone? {
             get {
                 if let timezoneIdentifier = timezoneIdentifier {

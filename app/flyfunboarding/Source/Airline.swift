@@ -63,7 +63,7 @@ struct Airline: Codable{
         return Airline(airlineName: newName, appleIdentifier: self.appleIdentifier, airlineId: self.airlineId, airlineIdentifier: self.airlineIdentifier)
     }
     
-    /// Body of airline/create
+    /// Body of airline/create, and of airline/unlink (without a name)
     struct SignIn : Codable {
         let identityToken : String
         let nonce : String
@@ -77,6 +77,23 @@ struct Airline: Codable{
         }
     }
     
+    /// Body of airline/flyfun (issue #22): a FlyFun ticket, valid 60 s, used once
+    struct FlyFunSignIn : Codable {
+        let ticket : String
+        /// nil keeps the name the airline already has
+        let airlineName : String?
+
+        enum CodingKeys: String, CodingKey {
+            case ticket
+            case airlineName = "airline_name"
+        }
+    }
+
+    /// Body of airline/{id}/link
+    struct Link : Codable {
+        let ticket : String
+    }
+
     /// Name to send at sign in: only one that the user typed. The one suggested may be our
     /// default, or out of date, and would replace the airline's real name.
     static func nameToSend(typed: String, suggested: String) -> String? {

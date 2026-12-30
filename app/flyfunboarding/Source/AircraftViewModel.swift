@@ -28,18 +28,19 @@
 import Foundation
 import SwiftUI
 
-class AircraftViewModel : ObservableObject {
-    @Published var registration :String
-    @Published var type :String
+@Observable
+final class AircraftViewModel {
+    var registration :String
+    var type :String
     typealias Mode = StandardEditButtons.Mode
     
     var mode : Mode
     var submitText : String {
         switch mode {
         case .create:
-            return "Create"
+            return String(localized: "Create")
         case .edit:
-            return "Update"
+            return String(localized: "Update")
         }
     }
     

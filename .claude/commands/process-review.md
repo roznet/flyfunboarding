@@ -95,7 +95,8 @@ main has moved ahead, warn and **offer** to rebase the PR branch first. Do not a
 
 ## Step 3 — Triage
 
-Classify every finding, and any failed `Server tests` or `iOS build` check. **Be strict about
+Classify every finding, and any failed `Server tests` or `iOS build` check (only `claude/**`
+branches get an `iOS build`: none on another branch is normal, not pending). **Be strict about
 what counts as a blocker**: only correctness/logic/security/data-loss issues and clear
 design-intent violations block a merge.
 
@@ -124,16 +125,29 @@ Post a short triage summary first: one line per finding with bucket + reasoning.
   doc in the same push (`/sync-designs <doc path>`, scoped, never a full sync).
 - Post a reply comment on the PR summarising what was fixed and what was deferred.
 
-**Cosmetic only → recommend landing + fix-on-main.** Don't push. Say it's ready for
-`/land-pr <num>` and list the deferred items concretely: `/land-pr` applies them on main
-after the merge.
+**Cosmetic only → recommend landing + fix-on-main.** Don't push. Label it
+`python3 scripts/stage_labels.py pr <num> to-land`, say it's ready for `/land-pr <num>` and
+list the deferred items concretely: `/land-pr` applies them on main after the merge.
 
-**Unsure → ask.** Present the finding: fix on the PR, or merge and fix on main?
+**Unsure → ask.** Present the finding: fix on the PR, or merge and fix on main? Flag it so the
+PR list shows it: `python3 scripts/stage_labels.py flag <num> question`; `unflag` once
+answered.
 
 **Mixed** → you're pushing for the blockers anyway, so batch in every cosmetic fix worth doing.
 
-**Clean review** → confirm CI is green (`gh pr checks <num>`), then say it's ready for
-`/land-pr <num>`. Don't merge.
+**Clean review** → confirm CI is green (`gh pr checks <num>`), label it
+`python3 scripts/stage_labels.py pr <num> to-land`, then say it's ready for `/land-pr <num>`.
+Don't merge.
+
+**In the cloud, and the PR needs the Mac** (`mac` flag, or something that couldn't be tested
+here) → once CI and the review have settled, post a `## Handoff → Mac` comment on the PR
+(format in flyfun-weather's `designs/cloud-handoff.md`, signed "cloud agent"), then stop
+pushing to the branch.
+
+**Stage labels otherwise take care of themselves** (`designs/stage-labels.md`): your push sets
+the PR `working`, the bot's next review sets it back to `to-review`. Only `to-land` and
+`question` are yours to set here, always through the script, never with `gh pr edit`. Exit 3
+(cloud): apply the printed `labels` list with the GitHub tools, one call at a time.
 
 ## Guardrails
 

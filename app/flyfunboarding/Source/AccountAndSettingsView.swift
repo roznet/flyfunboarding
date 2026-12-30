@@ -30,10 +30,16 @@ import RZUtilsSwiftUI
 import OSLog
 
 struct AccountAndSettingsView: View {
-    @EnvironmentObject var accountStatus : AccountModel
+    @Environment(AccountModel.self) private var account
+    @Environment(FlyFunAccount.self) private var flyfun
+    @Environment(ErrorReporter.self) private var errors
+    @Environment(\.remoteService) private var remote
     @Environment(\.dismiss) var dismiss
     @State private var isPresentingConfirm : Bool = false
-    @StateObject var airlineViewModel = AirlineViewModel(airline: Settings.shared.currentAirline ?? Airline())
+    /// What Sign in with Apple is asked for in the FlyFun section
+    private enum AppleStep { case connect, disconnect }
+    @State private var appleStep : AppleStep? = nil
+    @State var airlineViewModel = AirlineViewModel()
     var body : some View {
         VStack {
             HStack {
@@ -49,7 +55,7 @@ struct AccountAndSettingsView: View {
                         .scaledToFit()
                         .frame(width: 150, height: 150)
                         .foregroundColor(.accentColor)
-                    Text(NSLocalizedString("Welcome to FlyFun Boarding", comment: ""))
+                    Text(String(localized: "Welcome to FlyFun Boarding"))
                         .font(.title)
                         .bold()
                         .multilineTextAlignment(.center)
@@ -66,7 +72,7 @@ struct AccountAndSettingsView: View {
                                     .standardStyle()
                                     .onChange(of: airlineViewModel.customLabel) {
                                         _,_ in
-                                        self.airlineViewModel.settingsChanged()
+                                        self.airlineViewModel.settingsChanged(remote: self.remote)
                                     }
                             
                             }
@@ -75,7 +81,7 @@ struct AccountAndSettingsView: View {
                         }
                         .onChange(of: airlineViewModel.customLabelEnabled){
                             _,_ in
-                            self.airlineViewModel.settingsChanged()
+                            self.airlineViewModel.settingsChanged(remote: self.remote)
                         }
                             
                     }.padding([.trailing,.leading])
@@ -83,23 +89,24 @@ struct AccountAndSettingsView: View {
                         ColorPicker("Boarding Pass Color", selection: $airlineViewModel.bgColor)
                             .onChange(of: airlineViewModel.bgColor) {
                                 _,_ in
-                                self.airlineViewModel.settingsChanged()
+                                self.airlineViewModel.settingsChanged(remote: self.remote)
                             }
                         ColorPicker("Label Color", selection: $airlineViewModel.labelColor)
                             .onChange(of: airlineViewModel.labelColor) {
                                 _,_ in
-                                self.airlineViewModel.settingsChanged()
+                                self.airlineViewModel.settingsChanged(remote: self.remote)
                             }
                         ColorPicker("Text Color", selection: $airlineViewModel.textColor)
                             .onChange(of: airlineViewModel.textColor) {
                                 _,_ in
-                                self.airlineViewModel.settingsChanged()
+                                self.airlineViewModel.settingsChanged(remote: self.remote)
                             }
                     }.padding()
                 }
+                flyfunSection.padding()
                 Spacer()
                 VStack {
-                    Text(NSLocalizedString("You can sign out or delete your airline and all its data. Deleting your data can't be undone.", comment: "")).multilineTextAlignment(.center)
+                    Text(String(localized: "You can sign out or delete your airline and all its data. Deleting your data can't be undone.")).multilineTextAlignment(.center)
                     HStack {
                         Spacer()
                         Button("Delete Airline", role: .destructive) {
@@ -131,28 +138,105 @@ struct AccountAndSettingsView: View {
                 Spacer()
             }
         }
+        .task {
+            self.airlineViewModel.retrieveSettings(remote: self.remote)
+        }
     }
     
+    /// FlyFun (#24): an airline from before 4.0 is connected to the FlyFun account here, so
+    /// that signing in with FlyFun finds it, on this phone and on others
+    @ViewBuilder
+    private var flyfunSection : some View {
+        VStack(spacing: 12) {
+            Text(String(localized: "FlyFun account")).font(.headline)
+            if let step = self.appleStep {
+                AppleConfirmView(explanation: step == .connect
+                                 ? String(localized: "Sign in with Apple again to confirm that this airline is yours.")
+                                 : String(localized: "Sign in with Apple to disconnect your airline from FlyFun. Every device using it will have to sign in again."),
+                                 confirmed: { self.confirmed(step, $0) },
+                                 cancelled: { self.appleStep = nil })
+            } else if self.account.isLinkedToFlyFun && self.flyfun.isSignedIn {
+                Text(String(localized: "Your airline is connected to your FlyFun account."))
+                    .multilineTextAlignment(.center)
+                // an airline made by FlyFun has no Apple id, so no other way in
+                if self.account.currentAirline?.appleIdentifier.isEmpty == false {
+                    Button(String(localized: "Disconnect")) {
+                        self.appleStep = .disconnect
+                    }
+                    .font(.footnote)
+                }
+            } else if self.flyfun.isSignedIn {
+                Text(String(localized: "Connect your airline to your FlyFun account, so that signing in with FlyFun finds it."))
+                    .multilineTextAlignment(.center)
+                Button(String(localized: "Connect")) {
+                    self.connect()
+                }
+                .buttonStyle(.borderedProminent)
+                Button(String(localized: "Use another FlyFun account")) {
+                    self.flyfun.signOut()
+                }
+                .font(.footnote)
+            } else {
+                Text(String(localized: "Sign in with your FlyFun account to connect your airline to it."))
+                    .multilineTextAlignment(.center)
+                FlyFunSignInView {
+                    if !self.account.isLinkedToFlyFun {
+                        self.connect()
+                    }
+                }
+            }
+        }
+    }
+
+    private func connect() {
+        let signIn = FlyFunSignIn(flyfun: self.flyfun, remote: self.remote)
+        Task { @MainActor in
+            do {
+                try await signIn.linkCurrentAirline()
+            } catch FlyFunSignInError.needsApple {
+                self.appleStep = .connect
+            } catch {
+                self.errors.report(error)
+            }
+        }
+    }
+
+    private func confirmed(_ step : AppleStep, _ proof : AppleProof) {
+        let signIn = FlyFunSignIn(flyfun: self.flyfun, remote: self.remote)
+        Task { @MainActor in
+            do {
+                switch step {
+                case .connect: try await signIn.linkCurrentAirline(with: proof)
+                case .disconnect: try await signIn.unlinkCurrentAirline(with: proof)
+                }
+                self.appleStep = nil
+            } catch {
+                self.errors.report(error)
+            }
+        }
+    }
+
     func signOut() {
-        RemoteService.shared.signOut()
+        // AccountModel, the service's store, shows the sign in screen. FlyFun too: signing out
+        // here signs out of this app on this phone
+        self.flyfun.signOut()
+        Task { await self.remote.signOut() }
     }
     func update() {
         Logger.ui.info("Update name")
-        self.airlineViewModel.updateAirline()
+        self.airlineViewModel.updateAirline(remote: self.remote)
     }
     
     func deleteAction() {
-        RemoteService.shared.deleteCurrentAirline() {
-            success in
-            if success {
-                Settings.shared.currentAirline = nil
-            }
+        ErrorReporter.run {
+            try await self.remote.deleteCurrentAirline()
+            self.account.currentAirline = nil
         }
     }
 }
 
 struct AirlineSettingsView_Previews: PreviewProvider {
     static var previews: some View {
-        AccountAndSettingsView()
+        AccountAndSettingsView().previewEnvironment()
     }
 }

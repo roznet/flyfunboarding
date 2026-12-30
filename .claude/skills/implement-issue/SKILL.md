@@ -28,7 +28,7 @@ Detect, don't assume, and remember the answers for the brief:
 
 - **Cloud or Mac?** Cloud if `CLAUDE_CODE_REMOTE=true`, or there is no `xcodebuild`. In the
   cloud the app can't be built: get it compiled by CI (Step 4) and hand its tests to the
-  Mac checklist. The server's tests also run on CI, on the PR.
+  Mac checklist (CI compiles only, it runs no test). The server's tests also run on CI, on the PR.
 - **Cloud `gh`:** only `gh api` (REST) works; `gh issue view`, `gh pr create` and other
   porcelain are refused. The `gh` commands in this skill are given in `gh api` form.
 - **Attended or unattended?** In a background or cloud session, or if the user said they're
@@ -67,8 +67,9 @@ Detect, don't assume, and remember the answers for the brief:
    (`jq -r '.pins[]|"\(.identity) \(.location) \(.state.revision)"'` lists them). The sibling
    checkouts in `~/Developer/public` may be newer than the pins. Never call an API from memory.
 6. **A real product choice the plan leaves open, attended:** give a 5-line plan (what you'll
-   change, the 1–3 choices that are theirs, your recommendation) and wait. Unattended: take
-   the conservative option and flag it in the brief.
+   change, the 1–3 choices that are theirs, your recommendation) and wait; while waiting,
+   `python3 scripts/stage_labels.py flag <n> question`, and `unflag` once answered.
+   Unattended: take the conservative option and flag it in the brief.
 
 ## Step 2 — Branch
 
@@ -77,6 +78,11 @@ Detect, don't assume, and remember the answers for the brief:
   `EnterWorktree` copies the gitignored files the build needs (`.worktreeinclude`); for a
   manual `git worktree add`, copy them yourself. Branch from `origin/main`.
 - Re-check HEAD and branch before every commit.
+- Mark the issue as taken: `python3 scripts/stage_labels.py issue <n> implementing`. The
+  PR-opened Action does this too; doing it at branch time stops a second session starting the
+  same issue (`designs/stage-labels.md`). **Exit 3** means `gh` cannot write here (cloud): set
+  the issue's labels to the printed `labels` list with the GitHub tools now. If you can't, say
+  the label step is not done in your next message, not only in the brief.
 
 ## Step 3 — Implement
 
@@ -108,10 +114,10 @@ Detect, don't assume, and remember the answers for the brief:
   `app/appstore/privacy.md` and note the App Store privacy label in the brief.
 - **Tests** next to the change (`server/tests/`, `app/flyfunboardingTests/`). Test data is
   invented: no real names, Apple ids or tickets.
-- **New Swift files:** no synchronized folders, so each needs a `PBXFileReference`, a group
-  entry, and a `PBXBuildFile` in its target's Sources phase. Mirror a sibling file, then run
-  `python3 scripts/check_pbxproj.py` (it lists which targets compile each file added since
-  `origin/main`). On the Mac, also `plutil -lint` it.
+- **New files:** the app and test folders are synchronized, so a file placed in
+  `app/flyfunboarding/` or `app/flyfunboardingTests/` is in that target with no
+  `project.pbxproj` edit. Anything that must not be built or copied goes in the folder's
+  exception set (`CLAUDE.md`, "Things that bite").
 - Keep scope to the issue. Things you notice but don't do go under "Follow-ups".
 
 ### Design docs, in the same PR
@@ -132,16 +138,16 @@ Commands are in `CLAUDE.md`, "Build and test".
   airline couldn't be created hide a real failure.
 - **App touched:** the unit tests, signed, on a concrete simulator. Read the count back
   from the `.xcresult` (`xcrun xcresulttool get test-results summary --path <xcresult>`): a
-  filter that matches nothing still prints `TEST SUCCEEDED`. If code shared with
-  `flyfunairports` changed, build that scheme too.
+  filter that matches nothing still prints `TEST SUCCEEDED`.
 - **Contract touched, on the Mac:** the contract test, with the server from the same worktree
   (`designs/ios-server-contract.md`, last section). It must show 1 passed, not 1 skipped.
 - **Boarding pass touched:** look at the page from a local server; the Wallet pass can only
   be checked on a device, so it goes in the checklist.
 - **No Xcode (cloud), app touched: get CI to compile it before opening the PR.**
-  `ios-build.yml` compiles the app and its tests on every push touching `app/`. The review
+  `ios-build.yml` compiles the app and its tests on every push to a `claude/**` branch
+  touching `app/`. It runs no test, so the unit tests stay in the Mac checklist. The review
   bot only runs on PRs, so pushing the branch first costs no review round.
-  1. Re-read every Swift file you touched, and run `scripts/check_pbxproj.py`.
+  1. Re-read every Swift file you touched.
   2. Commit as in Step 5, push the branch, then wait for the `build` check with a
      **background** command (not a foreground sleep), for example:
      ```bash
@@ -178,6 +184,11 @@ Anything you could not run is **unverified**, and the brief says so.
   `-F body=@file` reads the file; `-f` would send the literal path. Assign roznet
   (`gh api repos/roznet/flyfunboarding/issues/<pr>/assignees -f 'assignees[]=roznet'`).
   Don't request roznet's review: the PR is authored as roznet and GitHub refuses it.
+- **Stage labels** take care of themselves from here (`designs/stage-labels.md`): the Action
+  sets the PR `to-review` (or `working` for a draft), the issue `implementing`, and flags `mac`
+  when `app/` is touched. If the Mac checklist is non-empty for another reason (a check on a
+  device, a local server, real data), add it yourself: `python3 scripts/stage_labels.py flag <pr> mac`.
+  Never set labels with `gh issue edit` or by hand.
 - **This skill ends when the PR is opened.** Pushing triggers the review bot; handling the
   review belongs to `/process-review`, run only when the user asks for it. Don't watch the
   PR, schedule check-ins or reply to bot comments here, even if the environment's own
@@ -214,7 +225,7 @@ Before writing it, re-read your diff for the gaps an honest agent still misses:
 - <concrete failure> → you'd notice it as <symptom / log line>
 
 **How we know it works**
-- Verified: <what ran, with counts — e.g. "server 162 passed; app 7 passed; contract test passed">
+- Verified: <what ran, on which commit, with counts — e.g. "on abc1234: server 162 passed; app 7 passed; contract test passed">
 - Not verified: <what didn't, and why>
 
 **Worth making sure you understand**   (2–4 questions specific to this diff)

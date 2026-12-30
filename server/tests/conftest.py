@@ -17,8 +17,9 @@ from app.main import app, API
 @pytest.fixture(autouse=True)
 def no_leftover_rate_limits():
     """All tests call from the same address."""
-    limits.new_unverified_airlines._events.clear()
-    limits.new_verified_airlines._events.clear()
+    for limiter in vars(limits).values():
+        if isinstance(limiter, limits.RateLimiter):
+            limiter._events.clear()
 
 
 @pytest.fixture(scope="session")

@@ -24,9 +24,12 @@ var flyfunPagesUrl: URL {
 ```json
 {
     "flyfun_base_url": "https://boarding.flyfun.aero",
-    "flyfun_api_version": "v1"
+    "flyfun_api_version": "v1",
+    "flyfun_weather_url": "https://weather.flyfun.aero"
 }
 ```
+
+`flyfun_weather_url` is FlyFun Weather, for FlyFun sign-in, tickets and flight import only (the value above is the default when missing). On the simulator `flyfun_base_url_simulator` and `flyfun_weather_url_simulator` come first. Google sign-in comes back to the app through the `flyfunboarding://` scheme of `Info.plist`.
 
 ### URL Building (`RemoteService.swift`)
 
@@ -68,6 +71,25 @@ App side: `InitialSigninView` gets the identity token, `RemoteService.signIn` se
 
 Status codes: 401 invalid identity token, 403 app too old for this airline, 503 Apple unreachable.
 
+**FlyFun sign-in** (server side of issue #22; off until `FLYFUN_SIGNIN`, 404 while off):
+
+```
+POST airline/flyfun
+{ "ticket": "<from FlyFun POST /auth/app-ticket {app: boarding}, 60 s, single use>",
+  "airline_name": "My Airline" }              // optional, as above
+-> airline fields + "token": "ffb_..."        // apple_identifier is "" for an airline made here
+
+POST airline/{airlineIdentifier}/link         // Bearer: an ffb_ token under 10 minutes old
+{ "ticket": "<a new FlyFun ticket>" }
+-> airline fields                              // the current token keeps working
+
+POST airline/unlink                            // no Bearer: the Apple id says which airline
+{ "identity_token": "...", "nonce": "..." }    // as airline/create
+-> airline fields + "token": "ffb_..."         // every earlier token of the airline has ended
+```
+
+Status codes: 401 bad, expired, reused or other-app ticket; 403 the token is older: sign in with Apple (`airline/create`), then link with the new one (link); 404 no linked airline for this Apple id (unlink); 409 airline or account linked elsewhere (link); 429 too many tries; 503 FlyFun unreachable or refusing for its own reasons. App side: get the ticket through the FlyFun session, but send it, and every call to this server, through a `URLSession` that is **not** flyfun-common's `RollingBearerSession` (it adds the FlyFun Bearer to every host). A linked airline's tokens end after 90 days, or within an hour of the FlyFun user being deleted, suspended or logged out everywhere: on 401, ask FlyFun for a new ticket and sign in again.
+
 **Legacy** (app versions up to 3.0): the token is the `apple_identifier` itself, also sent alone to `airline/create`. It stops working for an airline at its first verified sign-in, and for all after `LEGACY_AUTH_UNTIL`. See `server/AUTH_EXPLANATION.md`.
 
 ### Per-Endpoint Auth
@@ -75,6 +97,9 @@ Status codes: 401 invalid identity token, 403 app too old for this airline, 503 
 | Endpoint | Auth | iOS Behavior |
 |----------|------|-------------|
 | `POST airline/create` | **None** (identity token in the body) | `requireAirline: false` — no Authorization header |
+| `POST airline/flyfun` | **None** (FlyFun ticket in the body) | No Authorization header, and never the FlyFun one |
+| `POST airline/{id}/link` | Bearer `ffb_`, recent, + ticket in the body | |
+| `POST airline/unlink` | **None** (identity token in the body) | No Authorization header |
 | `GET airline/{id}` | Bearer | Sends `airline.authorizationBearer` |
 | All `aircraft/*`, `passenger/*`, `flight/*`, `ticket/*` | Bearer | Sends `airline.authorizationBearer` |
 | `GET boardingpass/{ticket_id}` (public) | **None** | N/A (opened in browser) |
@@ -153,6 +178,8 @@ Bad:   "2024-06-19T08:00:00"         ← iOS rejects (no timezone)
 
 ```
 POST  airline/create                              → Airline + token
+POST  airline/flyfun                              → Airline + token (FlyFun ticket)
+POST  airline/{airlineIdentifier}/link             → Airline (link to FlyFun)
 POST  airline/{airlineIdentifier}                  → Airline (rename)
 DELETE airline/{airlineIdentifier}/token            → Bool (sign out)
 GET   airline/{airlineIdentifier}                  → Airline
@@ -290,4 +317,4 @@ Verification via `POST ticket/verify` checks both the hash (using shared SECRET)
 2. In `server/`: `uvicorn app.main:app --port 8443 --ssl-certfile ... --ssl-keyfile ...`
 3. `TEST_RUNNER_FFB_CONTRACT=1 xcodebuild test -project flyfunboarding.xcodeproj -scheme flyfunboarding -destination 'platform=iOS Simulator,name=...'`
 
-It creates an airline with the legacy sign-in and deletes it at the end, so `LEGACY_AUTH_UNTIL` must be empty or in the future on that server.
+It creates an airline with the legacy sign-in and deletes it at the end, so `LEGACY_AUTH_UNTIL` must be empty or in the future on that server. For the two FlyFun calls it sends a made-up ticket and checks the refusal: a real one needs weather.

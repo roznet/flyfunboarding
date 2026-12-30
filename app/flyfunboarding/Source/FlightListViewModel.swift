@@ -29,8 +29,9 @@ import Foundation
 import SwiftUI
 import OSLog
 
-class FlightListViewModel : ObservableObject {
-    @Published var flights : [Flight] = []
+@Observable
+final class FlightListViewModel {
+    var flights : [Flight] = []
     var syncWithRemote : Bool = true
     var aircraft : Aircraft? = nil
     
@@ -44,23 +45,14 @@ class FlightListViewModel : ObservableObject {
                 self.aircraft = aircraft
             }
         }
-        NotificationCenter.default.addObserver(forName: .flightModified, object: nil, queue: nil){
-            _ in
-            self.retrieveFlights()
-        }
     }
     
-    deinit {
-        NotificationCenter.default.removeObserver(self)
-    }
-    
-    func retrieveFlights() {
+    func retrieveFlights(remote : RemoteService) {
         if syncWithRemote {
-            RemoteService.shared.retrieveFlightList(aircraft: self.aircraft) {
-                flights in
-                DispatchQueue.main.async {
-                    self.flights = flights?.sorted(by: { $0.moreRecent(than: $1)}) ?? []
-                }
+            let aircraft = self.aircraft
+            ErrorReporter.run {
+                let flights = try await remote.retrieveFlightList(aircraft: aircraft)
+                self.flights = flights.sorted(by: { $0.moreRecent(than: $1)})
             }
         }
     }

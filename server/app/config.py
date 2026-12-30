@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from datetime import date, datetime, timezone
 from typing import Optional
+from urllib.parse import quote_plus
 
 from pydantic import field_validator
 from pydantic_settings import (
@@ -123,6 +124,27 @@ class Settings(BaseSettings):
             or datetime.now(timezone.utc).date() <= self.LEGACY_AUTH_UNTIL
         )
 
+    # FlyFun sign-in (POST airline/flyfun, issue #22). Off by default, so the server can be
+    # deployed before FlyFun redeems tickets for boarding. designs/server-architecture.md,
+    # "FlyFun sign-in". This server never holds JWT_SECRET, the shared database password or
+    # a FlyFun login, and can't reach FlyFun's database: it redeems 60 s tickets at FLYFUN_URL,
+    # and asks there every hour which of its users are still there.
+    FLYFUN_SIGNIN: bool = False
+    FLYFUN_URL: str = "https://weather.flyfun.aero"  # https only, unless DEBUG
+    FLYFUN_APP: str = "boarding"  # the audience FlyFun issues our tickets for
+    # Tokens of an airline linked to a FlyFun user stop working this long after they were
+    # issued (or after the link, for older ones). The app asks for a new ticket.
+    LINKED_TOKEN_DAYS: int = 90
+
+    def flyfun_problems(self) -> list[str]:
+        """Why the server must not start with this FlyFun configuration (empty: fine)."""
+        problems = []
+        if not self.FLYFUN_SIGNIN or self.DEBUG:
+            return problems
+        if not self.FLYFUN_URL.startswith("https://"):
+            problems.append("FLYFUN_URL must be https")
+        return problems
+
     # API Configuration
     API_VERSION: str = "v1"
     DEBUG: bool = False
@@ -131,20 +153,6 @@ class Settings(BaseSettings):
     def api_prefix(self) -> str:
         """API route prefix: /api/v1, /api/v2, etc."""
         return f"/api/{self.API_VERSION}"
-
-    # CORS Configuration
-    CORS_ORIGINS: str = "*"  # Comma-separated list, or "*" for all
-
-    # Logging Configuration
-    LOG_LEVEL: str = "INFO"
-    LOG_FILE: Optional[Path] = None  # None = stdout, or specify file path
-
-    @property
-    def cors_origins_list(self) -> list[str]:
-        """Parse CORS_ORIGINS into a list."""
-        if self.CORS_ORIGINS == "*":
-            return ["*"]
-        return [origin.strip() for origin in self.CORS_ORIGINS.split(",")]
 
     def get_database_url(self) -> str:
         """Get the database connection URL."""

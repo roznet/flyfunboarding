@@ -75,7 +75,7 @@ extension Button {
 }
 
 extension View {
-    func standardNavigationBarTitle(_ text : String) -> some View {
+    func standardNavigationBarTitle(_ text : LocalizedStringKey) -> some View {
         return self.navigationBarTitle(text, displayMode: .inline)
     }
     func withClearButton() -> some View {

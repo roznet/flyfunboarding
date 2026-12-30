@@ -28,13 +28,11 @@
 import SwiftUI
 import OSLog
 
-extension Notification.Name {
-    static let aircraftModified = Notification.Name("aicraftModified")
-}
-
 struct AircraftEditView: View {
-    @StateObject var aircraftModel : AircraftViewModel
-    @StateObject var flightListViewModel : FlightListViewModel
+    @Environment(\.remoteService) private var remote
+    @Environment(DataChanges.self) private var changes
+    @State var aircraftModel : AircraftViewModel
+    @State var flightListViewModel : FlightListViewModel
     @Environment(\.dismiss) var dismiss
     
     @State var editIsDisabled : Bool = false
@@ -42,15 +40,15 @@ struct AircraftEditView: View {
     
     init(aircraft: Aircraft, mode : AircraftViewModel.Mode,
          flights: [Flight] = [], syncWithRemote: Bool = true) {
-        _aircraftModel = StateObject(wrappedValue: AircraftViewModel(aircraft: aircraft, mode: mode))
-        _flightListViewModel = StateObject(wrappedValue: FlightListViewModel(flights: flights, aircraft: aircraft, syncWithRemote: syncWithRemote))
+        _aircraftModel = State(initialValue: AircraftViewModel(aircraft: aircraft, mode: mode))
+        _flightListViewModel = State(initialValue: FlightListViewModel(flights: flights, aircraft: aircraft, syncWithRemote: syncWithRemote))
         
     }
     
     var body: some View {
         VStack(alignment: .leading) {
             HStack {
-                Text(NSLocalizedString("Registration", comment: "Aircraft"))
+                Text(String(localized: "Registration"))
                     .standardFieldLabel()
                 TextField("Registration", text: $aircraftModel.registration)
                     .standardStyle()
@@ -58,7 +56,7 @@ struct AircraftEditView: View {
             }
             .padding([.trailing,.leading])
             HStack {
-                Text(NSLocalizedString("Type", comment: "Aircraft"))
+                Text(String(localized: "Type"))
                     .standardFieldLabel()
                 TextField("Type", text: $aircraftModel.type)
                     .standardStyle()
@@ -69,8 +67,8 @@ struct AircraftEditView: View {
             if !self.editIsDisabled {
                 StandardEditButtons(mode: self.aircraftModel.mode,
                                     submit: self.aircraftModel.submitText,
-                                    delete: "Delete",
-                                    deleteMessage: self.flightListViewModel.flights.isEmpty ? nil : NSLocalizedString("This also deletes the flights of this aircraft and their tickets.", comment: ""),
+                                    delete: String(localized: "Delete"),
+                                    deleteMessage: self.flightListViewModel.flights.isEmpty ? nil : String(localized: "This also deletes the flights of this aircraft and their tickets."),
                                     submitAction: save,
                                     deleteAction: cancel)
                 if self.flightListViewModel.flights.count > 0 {
@@ -90,39 +88,36 @@ struct AircraftEditView: View {
             Spacer()
         }.padding(.bottom)
             .onAppear {
-                self.flightListViewModel.retrieveFlights()
+                self.flightListViewModel.retrieveFlights(remote: remote)
+            }
+            .onChange(of: changes.flights) {
+                self.flightListViewModel.retrieveFlights(remote: remote)
             }
     }
     func flightEditView(flight: Flight) -> some View {
         return FlightEditView(flight:flight, mode: .edit)
     }
     func cancel() {
-        RemoteService.shared.deleteAircraft(aircraft: self.aircraftModel.aircraft) {
-            success in
-            if success {
-                DispatchQueue.main.async {
-                    NotificationCenter.default.post(name: .aircraftModified, object: nil)
-                    NotificationCenter.default.post(name: .flightModified, object: nil)
-                    dismiss()
-                }
-            }
+        let aircraft = self.aircraftModel.aircraft
+        ErrorReporter.run {
+            try await self.remote.deleteAircraft(aircraft: aircraft)
+            // the server deletes the aircraft's flights and their tickets too
+            self.changes.aircraftChanged()
+            self.changes.flightsChanged()
+            self.changes.ticketsChanged()
+            dismiss()
         }
     }
 
     func save() {
         Logger.ui.info("Save Aircraft \(self.aircraftModel.aircraft)")
-        RemoteService.shared.registerAircraft(aircraft: self.aircraftModel.aircraft){
-            a in
-            if let a = a{
-                Logger.ui.info("Save success \(a)")
-                NotificationCenter.default.post(name: .aircraftModified, object: nil)
-                DispatchQueue.main.async {
-                    self.aircraftModel.aircraft = a
-                    self.aircraftModel.mode = .edit
-                }
-            }else{
-                Logger.ui.error("Failed to save aircraft")
-            }
+        let aircraft = self.aircraftModel.aircraft
+        ErrorReporter.run {
+            let a = try await self.remote.registerAircraft(aircraft: aircraft)
+            Logger.ui.info("Save success \(a)")
+            self.changes.aircraftChanged()
+            self.aircraftModel.aircraft = a
+            self.aircraftModel.mode = .edit
         }
     }
 }
@@ -130,6 +125,6 @@ struct AircraftEditView: View {
 
 struct AircraftView_Previews: PreviewProvider {
     static var previews: some View {
-        AircraftEditView(aircraft: Samples.aircraft, mode: .edit, syncWithRemote: false)
+        AircraftEditView(aircraft: Samples.aircraft, mode: .edit, syncWithRemote: false).previewEnvironment()
     }
 }

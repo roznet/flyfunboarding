@@ -170,7 +170,8 @@ source server/venv/bin/activate && python3 scripts/asc.py latest-build --version
   already higher (archived but never uploaded), use project + 1.
 
 If `asc.py` is unavailable (see "One-time setup"): 1 for a new version; otherwise ask the user
-for the last build shown in App Store Connect → TestFlight.
+for the last build shown in App Store Connect → TestFlight. A duplicate is rejected at upload,
+so the fix is to re-run with a higher number.
 
 If the project already has the right version and build, there is nothing to commit. Otherwise:
 
@@ -194,7 +195,8 @@ show the commits since the pinned one, and re-run the pre-flight.
 
 ## Step 4 — Clean and archive
 
-Don't run this while a test run is still building: both use the same DerivedData.
+Don't run this while a test run is still building: both use the same DerivedData and fight
+over its build database.
 
 ```bash
 LOG="$CLAUDE_JOB_DIR/tmp/archive.log"
@@ -213,7 +215,8 @@ tail -3 "$LOG"; grep -E 'error:' "$LOG" | sort -u | head -20
 echo "$ARCHIVE_PATH" | tee "$CLAUDE_JOB_DIR/tmp/archive_path"
 ```
 
-Signing is automatic (team `M7QSSF3624`); `-allowProvisioningUpdates` lets Xcode fetch profiles
+Keep the full log in a file: `| tail -20` loses the first error when a build fails. Signing is
+automatic (team `M7QSSF3624`); `-allowProvisioningUpdates` lets Xcode fetch profiles
 on a new Mac. The path under `Archives/` makes it show up in Organizer. Timeout 600000 ms, run
 in the background.
 

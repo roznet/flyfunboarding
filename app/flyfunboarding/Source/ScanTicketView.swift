@@ -36,37 +36,53 @@ struct ScanTicketView: View {
         case valid
         case invalid
     }
+    @Environment(\.remoteService) private var remote
+    @Environment(ErrorReporter.self) private var errors
     @State private var scannedString : String? = nil
     @State  var status : Status = .scanning
     @State var ticket : Ticket = Ticket.defaultTicket
     @State var validColor : Color = Color.green
-    @State var validText : String = "Valid Ticket"
+    @State var validText : String = String(localized: "Valid Ticket")
+    /// The code that couldn't be checked: the camera sees it again every couple of seconds,
+    /// and asking again at once would only repeat the same alert
+    @State private var uncheckedString : String? = nil
+
+    /// What `ticket/verify` answers for a ticket it doesn't accept: bad signature (400),
+    /// signature doesn't match (403), unknown ticket (404), unreadable code (422)
+    static let refusals : Set<Int> = [400, 403, 404, 422]
 
     func verify(string : String) {
+        guard self.status != .checking, string != self.uncheckedString else { return }
         scannedString = string
+        self.uncheckedString = nil
         if
            let data = string.data(using: .utf8) {
             Logger.ui.info("Scanned a code")
             if let signature = try? JSONDecoder().decode(Ticket.Signature.self, from: data) {
-                RemoteService.shared.verifyTicket(signature: signature) {
-                    ticket in
-                    if let ticket = ticket {
-                        DispatchQueue.main.async {
-                            self.status = .valid
-                            self.ticket = ticket
-                            if self.ticket.validToday {
-                                self.validColor = Color.green
-                                self.validText = "Welcome on Board"
-                            }else{
-                                self.validColor = Color.purple
-                                self.validText = "Not for today"
-                            }
+                self.status = .checking
+                Task { @MainActor in
+                    do {
+                        let ticket = try await self.remote.verifyTicket(signature: signature)
+                        self.status = .valid
+                        self.ticket = ticket
+                        if self.ticket.validToday {
+                            self.validColor = Color.green
+                            self.validText = String(localized: "Welcome on Board")
+                        }else{
+                            self.validColor = Color.purple
+                            self.validText = String(localized: "Not for today")
                         }
-                    }else{
+                    }catch RemoteError.server(let status) where Self.refusals.contains(status) {
+                        // the server refused the signature or doesn't know the ticket
                         self.status = .invalid
+                    }catch{
+                        // couldn't check (offline, server down): say why rather than call a
+                        // good ticket invalid, and don't ask again for the same code
+                        self.status = .scanning
+                        self.uncheckedString = string
+                        self.errors.report(error)
                     }
                 }
-                self.status = .checking
             }else{
                 self.status = .invalid
             }
@@ -147,5 +163,6 @@ struct ScanTicketView_Previews: PreviewProvider {
             ScanTicketView(status: .valid, ticket: tickets[0], validColor: .green, validText: "Welcome on Board")
                 .previewDisplayName("Valid today")
         }
+        .previewEnvironment()
     }
 }

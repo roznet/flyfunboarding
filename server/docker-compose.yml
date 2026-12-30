@@ -32,6 +32,11 @@ services:
       APPLE_APP_IDS: ${APPLE_APP_IDS:-net.ro-z.flyfunboarding}
       LEGACY_AUTH_UNTIL: ${LEGACY_AUTH_UNTIL:-}   # YYYY-MM-DD, empty = no end date
 
+      # FlyFun sign-in, off by default
+      FLYFUN_SIGNIN: ${FLYFUN_SIGNIN:-false}
+      FLYFUN_URL: ${FLYFUN_URL:-https://weather.flyfun.aero}
+      LINKED_TOKEN_DAYS: ${LINKED_TOKEN_DAYS:-90}
+
       # PKPass - paths inside container (signing key: /app/certs/certificate.key)
       CERTIFICATE_PATH: /app/certs/certificate.pem
       WWDR_PATH: /app/certs/AppleWWDRCA.pem
@@ -42,8 +47,6 @@ services:
 
       # API Config
       DEBUG: ${DEBUG:-false}
-      LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      CORS_ORIGINS: ${CORS_ORIGINS:-*}
     volumes:
       # Mount secrets/data from parent directory (repo root)
       - ../certs:/app/certs:ro
@@ -53,10 +56,24 @@ services:
       - "127.0.0.1:8010:8000"  # localhost only; Caddy handles external traffic
     networks:
       - shared-services
+    # Hardening (as flyfun-forms). The image's file system is read-only: the app writes only
+    # to keys/ (volume above) and to temp files while it builds a .pkpass, in /tmp, a small
+    # tmpfs. Port 8000 needs no capabilities.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          memory: 384M
     # Note: depends_on doesn't work across compose files
     # Make sure shared-infra MySQL is running before starting this service
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
       interval: 30s
       timeout: 10s
       retries: 3

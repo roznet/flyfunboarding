@@ -2,10 +2,12 @@
 import uuid
 
 import pytest
+from fastapi.routing import APIRoute
 
 from app.config import settings
 from app.core import limits
 from app.core.limits import MAX_BODY_BYTES, RateLimiter
+from app.main import app
 from app.services import boarding_pass_service
 from tests.test_edit_and_delete import FLIGHT, airline, other  # noqa: F401 (fixtures)
 
@@ -120,6 +122,93 @@ async def test_rows_per_airline(airline, other, monkeypatch):  # noqa: F811
     await airline.post("/passenger/create", {**airline.passenger, "formattedName": "R"})
     ticket = f"/ticket/issue/{airline.flight['flight_identifier']}/{airline.passenger['passenger_identifier']}"
     await airline.post(ticket, {"seatNumber": "9Z"})
+
+
+def lower(monkeypatch, name, limit):
+    monkeypatch.setattr(limits, name, RateLimiter(limit, getattr(limits, name).period))
+
+
+def aircraft_edit(airline):  # noqa: F811
+    return airline.call("POST", "/aircraft/create", {**airline.aircraft, "registration": "N3"})
+
+
+async def test_requests_per_address(airline, client, api, monkeypatch):  # noqa: F811
+    lower(monkeypatch, "requests_minute", 3)
+    paths = [f"{api}/status", f"{airline.url}/ticket/list", "/pages/yourBoardingPass"]
+    for path in paths:  # signed in or not, they count together
+        response = await client.get(path, headers={"X-Real-IP": "192.0.2.1"})
+        assert response.status_code != 429
+    refused = await client.get(paths[0], headers={"X-Real-IP": "192.0.2.1"})
+    assert refused.status_code == 429
+    assert refused.headers["Retry-After"] == "60"
+    assert (await client.get(paths[0], headers={"X-Real-IP": "192.0.2.2"})).status_code != 429
+
+
+async def test_requests_per_airline(airline, other, client, monkeypatch):  # noqa: F811
+    lower(monkeypatch, "requests_minute", 3)
+
+    async def read(who, address, headers=None):
+        response = await client.get(
+            f"{who.url}/ticket/list", headers={**(headers or who.headers), "X-Real-IP": address}
+        )
+        return response.status_code
+
+    # requests that aren't signed in don't use up the airline's
+    wrong = {"Authorization": "Bearer wrong"}
+    assert [await read(airline, f"192.0.2.{i}", wrong) for i in range(5)] == [401] * 5
+    assert [await read(airline, f"192.0.2.{i}") for i in range(10, 14)] == [200] * 3 + [429]
+    assert await read(other, "192.0.2.20") == 200
+
+
+@pytest.mark.parametrize("name, wait", [("writes_minute", "60"), ("writes_day", "3600")])
+async def test_writes(airline, monkeypatch, name, wait):  # noqa: F811
+    lower(monkeypatch, name, 2)
+    passenger = {"formattedName": "New", "apple_identifier": ""}
+    answers = [await airline.call("POST", "/passenger/create", passenger) for _ in range(3)]
+    assert [r.status_code for r in answers] == [200, 200, 429]
+    assert answers[-1].headers["Retry-After"] == wait
+    assert (await airline.call("GET", "/passenger/list")).status_code == 200
+
+
+@pytest.mark.parametrize("name", ["edits_minute", "edits_day"])
+async def test_edits_that_rewrite_copies(airline, monkeypatch, name):  # noqa: F811
+    lower(monkeypatch, name, 3)
+    passenger = {**airline.passenger, "formattedName": "R"}
+    amend = f"/flight/amend/{airline.flight['flight_identifier']}"
+    assert (await aircraft_edit(airline)).status_code == 200
+    assert (await airline.call("POST", "/passenger/create", passenger)).status_code == 200
+    assert (await airline.call("POST", amend, FLIGHT)).status_code == 200
+    assert (await aircraft_edit(airline)).status_code == 429
+    assert (await airline.call("POST", "/passenger/create", passenger)).status_code == 429
+    assert (await airline.call("POST", amend, FLIGHT)).status_code == 429
+    # something new rewrites nothing
+    await airline.post("/aircraft/create", {"registration": "N9", "type": "T"})
+
+
+async def test_public_passes(airline, client, api, monkeypatch):  # noqa: F811
+    lower(monkeypatch, "public_passes_minute", 2)
+    ticket = airline.ticket["ticket_identifier"]
+    paths = [f"/pages/yourBoardingPass/{ticket}", f"{api}/boardingpass/{ticket}/debug"]
+    assert [(await client.get(p)).status_code for p in paths + paths[:1]] == [200, 200, 429]
+    assert (await airline.call("GET", f"/boardingpass/{ticket}/debug")).status_code == 200
+
+
+async def test_an_import_of_100_names_fits(airline):  # noqa: F811
+    """The 4.0 app sends an import one passenger at a time, then reads the list."""
+    for i in range(100):
+        await airline.post("/passenger/create", {"formattedName": f"N{i}", "apple_identifier": ""})
+    assert len((await airline.call("GET", "/passenger/list")).json()) == 101
+
+
+def test_every_router_is_limited():
+    """A new router must have limit_address too (main.py, LIMITED)."""
+    not_limited = {
+        route.path
+        for route in app.routes
+        if isinstance(route, APIRoute)
+        and limits.limit_address not in [d.dependency for d in route.dependencies]
+    }
+    assert not_limited <= {"/", "/api", "/health"}
 
 
 async def test_pass_error_has_no_details(airline, client, api, monkeypatch):  # noqa: F811

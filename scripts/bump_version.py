@@ -2,8 +2,8 @@
 """Read or set the flyfunboarding app target's version in project.pbxproj.
 
 Only the build configurations of the flyfunboarding app target are touched —
-identified by its bundle id. The other targets (flyfunairports, test bundles)
-carry their own, unrelated MARKETING_VERSION / CURRENT_PROJECT_VERSION values,
+identified by its bundle id. The other target (the test bundle)
+carries its own, unrelated MARKETING_VERSION / CURRENT_PROJECT_VERSION values,
 and share the literal `CURRENT_PROJECT_VERSION = 1;`, so a plain find/replace
 (or `agvtool`, which bumps every target) gets it wrong.
 

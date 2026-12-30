@@ -31,7 +31,9 @@ import RZData
 
 struct FlightListView: View {
     
-    @StateObject var flightListViewModel = FlightListViewModel(flights: [])
+    @Environment(\.remoteService) private var remote
+    @Environment(DataChanges.self) private var changes
+    @State var flightListViewModel = FlightListViewModel(flights: [])
     @State private var navPath = NavigationPath()
     var body: some View {
         NavigationStack(path: $navPath) {
@@ -59,7 +61,10 @@ struct FlightListView: View {
         }
         .padding(.top)
         .onAppear {
-            flightListViewModel.retrieveFlights()
+            flightListViewModel.retrieveFlights(remote: remote)
+        }
+        .onChange(of: changes.flights) {
+            flightListViewModel.retrieveFlights(remote: remote)
         }
     }
     
@@ -84,6 +89,6 @@ struct FlightListView: View {
 struct FlightListView_Previews: PreviewProvider {
     static var previews: some View {
         let sample = Samples.flights
-        FlightListView(flightListViewModel: FlightListViewModel(flights: sample, syncWithRemote: false))
+        FlightListView(flightListViewModel: FlightListViewModel(flights: sample, syncWithRemote: false)).previewEnvironment()
     }
 }

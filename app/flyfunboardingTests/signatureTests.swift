@@ -47,7 +47,8 @@ final class signatureTests: XCTestCase {
     }
 
     func testSignature() throws {
-        if let jsonFile = Bundle(for: type(of: self)).url(forResource: "test_signature", withExtension: "json") {
+        // an invented key pair (its private key was thrown away) and a signature made with it
+        if let jsonFile = Bundle(for: type(of: self)).url(forResource: "signature_fixture", withExtension: "json") {
             let data = try Data(contentsOf: jsonFile)
             let decoder = JSONDecoder()
             let input = try decoder.decode(Input.self, from: data)
@@ -89,10 +90,10 @@ final class signInTests: XCTestCase {
     
     func testNonce() {
         // what the server computes: sha256(raw) in hex
-        XCTAssertEqual(AppleSignInNonce(raw: "abc").hashed, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
-        let nonce = AppleSignInNonce()
+        XCTAssertEqual(BoardingAppleNonce(raw: "abc").hashed, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        let nonce = BoardingAppleNonce()
         XCTAssertEqual(nonce.raw.count, 64)
-        XCTAssertNotEqual(nonce.raw, AppleSignInNonce().raw)
+        XCTAssertNotEqual(nonce.raw, BoardingAppleNonce().raw)
     }
     
     func testSignInRequestAndResponse() throws {

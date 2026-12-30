@@ -11,6 +11,14 @@
       }
     },
     {
+      "identity" : "flyfun-common",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/roznet/flyfun-common",
+      "state" : {
+        "revision" : "192a2545799327ac4d6c8689cc8c9ddc38054c02"
+      }
+    },
+    {
       "identity" : "fmdb",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ccgus/fmdb",
@@ -52,7 +60,7 @@
       "location" : "https://github.com/roznet/rzflight",
       "state" : {
         "branch" : "main",
-        "revision" : "25f9d1406ab94a9783cc3f37694060dcba1a4168"
+        "revision" : "a145c1636b2f39d8996d5bc20a196304d306e709"
       }
     },
     {
@@ -61,16 +69,7 @@
       "location" : "https://github.com/roznet/rzutils",
       "state" : {
         "branch" : "master",
-        "revision" : "4ddf6c0ae146b801b5fd62d1baed77caa7193c96"
-      }
-    },
-    {
-      "identity" : "swiftuikit",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/youjinp/SwiftUIKit.git",
-      "state" : {
-        "branch" : "master",
-        "revision" : "a83aedd996bcb59ca846346bb507f090a7350e34"
+        "revision" : "d5724b7f102524df767c3bcc10c9726240a5c21d"
       }
     }
   ],

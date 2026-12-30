@@ -22,8 +22,6 @@
 //  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 //  SOFTWARE.
 //
-
-
 import Foundation
 import RZUtilsSwift
 import OSLog
@@ -41,352 +39,451 @@ extension String {
     }
 }
 
-class RemoteService {
-    static let shared = RemoteService()
-   
-    init() {
-        Logger.net.info("Connected to \(Secrets.shared.flyfunApiUrl) ")
+/// Why a call to the boarding server failed. The message is meant for the user.
+enum RemoteError : LocalizedError, Equatable {
+    /// No airline signed in on this device
+    case notSignedIn
+    /// The object lacks what the call needs (an identifier), or the request couldn't be built
+    case invalidRequest
+    /// No answer: offline, timeout, server down
+    case unreachable
+    /// The server doesn't accept our access token any more: the app now asks to sign in again
+    case sessionExpired
+    /// The server answered with an error status
+    case server(status: Int)
+    /// The server answered something the app can't read
+    case unexpectedResponse
+
+    var errorDescription: String? {
+        switch self {
+        case .notSignedIn:
+            return String(localized: "Sign in to your airline first.")
+        case .invalidRequest:
+            return String(localized: "The request couldn't be prepared.")
+        case .unreachable:
+            return String(localized: "Couldn't reach the server. Check your connection and try again.")
+        case .sessionExpired:
+            return String(localized: "Your session has ended. Please sign in again.")
+        case .server(let status):
+            return String(localized: "The server refused the request (error \(status)).")
+        case .unexpectedResponse:
+            return String(localized: "The server's answer couldn't be read.")
+        }
     }
+}
+
+/// Where RemoteService keeps the session: `Settings.shared` in the app, a stand-in in tests.
+protocol RemoteSessionStore : AnyObject {
+    var currentAirline : Airline? { get set }
+    var airlineIdentifier : String? { get }
+    var authorizationBearer : String? { get }
+    var airlinePublicKey : String { get set }
+    func signedIn(session: Airline.Session)
+    func sessionExpired()
+    /// The airline is now known to be linked to the FlyFun account on this device (#24)
+    func linkedToFlyFun(airlineIdentifier: String)
+    /// Its owner took it back from the FlyFun account
+    func unlinkedFromFlyFun()
+}
+
+extension RemoteSessionStore {
+    func linkedToFlyFun(airlineIdentifier: String) {}
+    func unlinkedFromFlyFun() {}
+}
+
+/// Every call to the boarding server.
+///
+/// Calls are `async throws`: a failure throws a `RemoteError`, which the caller shows to the
+/// user (`ErrorReporter`).
+final class RemoteService {
+    /// For tests and previews. The app makes its own, with its `AccountModel` as the store,
+    /// and puts it in the environment (`\.remoteService`).
+    static let shared = RemoteService()
+
+    let baseUrl : URL
+    let store : RemoteSessionStore
+    /// Our own session, never `URLSession.shared` nor FlyFun's: flyfun-common's
+    /// `RollingBearerSession` puts the FlyFun token on every request it sends, whatever the
+    /// host, and that token must never reach the boarding server.
+    let session : URLSession
+
+    init(baseUrl : URL = Secrets.shared.flyfunApiUrl,
+         store : RemoteSessionStore = AccountModel(),
+         session : URLSession = RemoteService.ownSession()) {
+        self.baseUrl = baseUrl
+        self.store = store
+        self.session = session
+        Logger.net.info("Connected to \(baseUrl)")
+    }
+
+    /// No cookies at all: the FlyFun cookie's domain (`.flyfun.aero`) covers this server too,
+    /// and `URLSession.shared`, which flyfun-common's sign-in uses, shares the cookie storage
+    /// of a default session
+    static func ownSession() -> URLSession {
+        let configuration = URLSessionConfiguration.default
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        return URLSession(configuration: configuration)
+    }
+
     static let decoder : JSONDecoder = {
         let rv = JSONDecoder()
         rv.dateDecodingStrategy = .iso8601
         return rv
     }()
-    
+
     static let encoder : JSONEncoder = {
         let rv = JSONEncoder()
         rv.dateEncodingStrategy = .iso8601
         return rv
     }()
-    
-   //MARK: - url and point helpers
-    private func point(api : String, airline: Airline? = nil) -> String? {
-        if let airlineIdentifier = airline?.airlineIdentifier {
-            // if we have airline need valid number
-            let rv = ("airline/\(airlineIdentifier)/" as NSString).appendingPathComponent(api)
-            return rv
-        }else{
-            return api
-        }
+
+    //MARK: - url and request helpers
+
+    /// `airline/<identifier>/<api>` for the signed in airline, `airline/<identifier>` for the
+    /// airline itself
+    private func airlinePoint(_ api : String = "") throws -> String {
+        guard let airlineIdentifier = self.store.currentAirline?.airlineIdentifier
+        else { throw RemoteError.notSignedIn }
+        return api.isEmpty ? "airline/\(airlineIdentifier)" : "airline/\(airlineIdentifier)/\(api)"
     }
-    
-    private func url(point : String, queryItems : [URLQueryItem] = []) -> URL? {
-        let baseUrl = Secrets.shared.flyfunApiUrl
-        if let url = URL(string: point, relativeTo: baseUrl ),
-           var components = URLComponents(url: url, resolvingAgainstBaseURL: true) {
-            if queryItems.count > 0 {
-                components.queryItems = queryItems
+
+    /// `bearer` replaces the session's token, for linking the airline a 3.x install used
+    /// (`FlyFunSignIn`)
+    private func request(point : String, method : String, body : Encodable? = nil, authorized : Bool = true, bearer explicitBearer : String? = nil) throws -> URLRequest {
+        guard let url = URL(string: point, relativeTo: self.baseUrl)?.absoluteURL
+        else { throw RemoteError.invalidRequest }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        if let body = body {
+            do {
+                request.httpBody = try RemoteService.encoder.encode(body)
+            }catch{
+                Logger.net.error("Failed to encode json \(error)")
+                throw RemoteError.invalidRequest
             }
-            
-            return components.url
-        }
-        return nil
-    }
-    //MARK: - request helpers
-    private func jsonPostRequest(point: String, data : Codable, airline: Airline? = nil, queryItems: [URLQueryItem]) -> URLRequest? {
-        guard let url = self.url(point: point, queryItems: queryItems)
-        else { return nil }
-        
-        do {
-            let data = try RemoteService.encoder.encode(data)
-            var request = URLRequest(url: url)
-            request.httpMethod = "POST"
-            request.httpBody = data
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            if airline != nil {
-                request.setValue(Settings.shared.authorizationBearer, forHTTPHeaderField: "Authorization")
-            }
-            return request
-        }catch{
-            Logger.net.error("Failed to encode json \(error)")
         }
-        return nil
+        if authorized {
+            guard let bearer = explicitBearer ?? self.store.authorizationBearer
+            else { throw RemoteError.notSignedIn }
+            request.setValue(bearer, forHTTPHeaderField: "Authorization")
+        }
+        return request
     }
-   
+
     /// True if the response says that our access token or our airline is gone, as opposed to
     /// a network problem or a response to a request sent before the last sign in.
     static func isSessionExpired(status: Int, request: URLRequest, bearer: String?, airlineIdentifier: String?) -> Bool {
         guard let bearer = bearer,
               request.value(forHTTPHeaderField: "Authorization") == bearer
         else { return false }
-        
+
         if status == 401 {
             return true
         }
         // the airline itself, not one of its objects
         return status == 404 && request.httpMethod == "GET" && request.url?.lastPathComponent == airlineIdentifier
     }
-    
-    private func validateResponse(request: URLRequest, data : Data?, response: URLResponse?, error : Error?) -> Bool {
+
+    /// Sends the request, and returns the body of a 200 response
+    /// `expiresSession: false` for `link`, whose 401 may be about the ticket, not the token
+    private func send(_ request : URLRequest, expiresSession : Bool = true) async throws -> Data {
+        let point = request.url?.path.shortenedPoint ?? ""
+        let data : Data
+        let response : URLResponse
+        do {
+            (data, response) = try await self.session.data(for: request)
+        }catch{
+            Logger.net.error("\(request.httpMethod ?? "") \(point) failed with error \(error)")
+            throw RemoteError.unreachable
+        }
         guard let httpResponse = response as? HTTPURLResponse
-        else {
-            Logger.net.error("Failed with error \(String(describing: error))")
-            return false
-        }
-        
-        if httpResponse.statusCode != 200 {
-            if let data = data, let message = String(data: data, encoding: .utf8) {
-                Logger.net.error( "Failed with status \(httpResponse.statusCode) and message \(message)")
-            }else{
-                Logger.net.error( "Failed with status \(httpResponse.statusCode)")
-            }
-            if Self.isSessionExpired(status: httpResponse.statusCode,
+        else { throw RemoteError.unexpectedResponse }
+
+        guard httpResponse.statusCode == 200 else {
+            // the message is the server's error text: no data from the request
+            let message = String(data: data.prefix(200), encoding: .utf8) ?? ""
+            Logger.net.error("\(request.httpMethod ?? "") \(point) failed with status \(httpResponse.statusCode) \(message)")
+            if expiresSession && Self.isSessionExpired(status: httpResponse.statusCode,
                                      request: request,
-                                     bearer: Settings.shared.authorizationBearer,
-                                     airlineIdentifier: Settings.shared.airlineIdentifier) {
+                                     bearer: self.store.authorizationBearer,
+                                     airlineIdentifier: self.store.airlineIdentifier) {
                 Logger.net.error("Session expired, need to sign in again")
-                Settings.shared.sessionExpired()
+                self.store.sessionExpired()
+                throw RemoteError.sessionExpired
             }
+            // several requests at once: another one's 401 ended the session just before
+            if expiresSession && httpResponse.statusCode == 401
+                && request.value(forHTTPHeaderField: "Authorization") != nil
+                && self.store.authorizationBearer == nil {
+                throw RemoteError.sessionExpired
+            }
+            throw RemoteError.server(status: httpResponse.statusCode)
+        }
+        return data
+    }
+
+    private func decode<Type : Decodable>(_ data : Data, point : String) throws -> Type {
+        do {
+            return try RemoteService.decoder.decode(Type.self, from: data)
+        }catch{
+            Logger.net.error("Failed to decode \(point.shortenedPoint) with error: \(error)")
+            throw RemoteError.unexpectedResponse
+        }
+    }
+
+    private func get<Type : Decodable>(_ point : String) async throws -> Type {
+        let data = try await self.send(try self.request(point: point, method: "GET"))
+        Logger.net.info("retrieved \(point.shortenedPoint)")
+        return try self.decode(data, point: point)
+    }
+
+    private func post<Type : Decodable>(_ point : String, _ object : Encodable, authorized : Bool = true) async throws -> Type {
+        let data = try await self.send(try self.request(point: point, method: "POST", body: object, authorized: authorized))
+        Logger.net.info("registered \(point.shortenedPoint)")
+        return try self.decode(data, point: point)
+    }
+
+    private func delete(_ point : String) async throws {
+        _ = try await self.send(try self.request(point: point, method: "DELETE"))
+        Logger.net.info("deleted \(point.shortenedPoint)")
+    }
+
+    private func identifier(_ value : String?) throws -> String {
+        guard let value = value else { throw RemoteError.invalidRequest }
+        return value
+    }
+
+    //MARK: - Airline
+
+    /// Create the airline of the Apple user, or get it back if it already exists, and start
+    /// the session.
+    @discardableResult
+    func signIn(identityToken: String, nonce: BoardingAppleNonce, airlineName: String?) async throws -> Airline {
+        let signIn = Airline.SignIn(identityToken: identityToken, nonce: nonce.raw, airlineName: airlineName)
+        let session : Airline.Session = try await self.post("airline/create", signIn, authorized: false)
+        guard session.airline.validAirline
+        else {
+            Logger.net.error("Failed to sign in: invalid airline")
+            throw RemoteError.unexpectedResponse
+        }
+        Logger.net.info("Signed in")
+        self.store.signedIn(session: session)
+        return session.airline
+    }
+
+    /// FlyFun sign-in (issue #24): the airline of the FlyFun user whose ticket this is, found
+    /// or made by the server. Not started: `FlyFunSignIn` decides, then calls `adopt`.
+    /// No Authorization header: the ticket is the proof, and the FlyFun token never comes here.
+    func flyfunSession(ticket : String, airlineName : String?) async throws -> Airline.Session {
+        let body = Airline.FlyFunSignIn(ticket: ticket, airlineName: airlineName)
+        let session : Airline.Session
+        do {
+            session = try await self.post("airline/flyfun", body, authorized: false)
+        } catch RemoteError.server(status: 404) {
+            // FLYFUN_SIGNIN is off on this server
+            throw FlyFunSignInError.notAvailable
+        }
+        guard session.airline.validAirline else {
+            Logger.net.error("Failed to sign in with FlyFun: invalid airline")
+            throw RemoteError.unexpectedResponse
+        }
+        return session
+    }
+
+    /// Links an airline to the FlyFun user of the ticket, with that airline's own `ffb_` token,
+    /// issued in the last minutes: with an older one the server wants the owner to sign in with
+    /// Apple again first (`needsApple`), and nothing changed
+    func link(airlineIdentifier : String, token : String, ticket : String) async throws -> Airline {
+        let request = try self.request(point: "airline/\(airlineIdentifier)/link", method: "POST",
+                                       body: Airline.Link(ticket: ticket), bearer: "Bearer \(token)")
+        do {
+            let airline : Airline = try self.decode(try await self.send(request, expiresSession: false), point: "airline/link")
+            self.store.linkedToFlyFun(airlineIdentifier: airlineIdentifier)
+            return airline
+        } catch RemoteError.server(let status) where status == 401 || status == 404 {
+            // 401 is a refused ticket or token, 404 FLYFUN_SIGNIN off or the airline gone: only
+            // forget the token once the airline itself refuses it
+            if try await self.tokenWorks(airlineIdentifier: airlineIdentifier, token: token) {
+                throw status == 401 ? FlyFunSignInError.ticketRefused : FlyFunSignInError.notAvailable
+            }
+            if self.store.authorizationBearer == "Bearer \(token)" {
+                self.store.sessionExpired()
+            }
+            throw FlyFunSignInError.oldTokenRefused
+        } catch RemoteError.server(status: 403) {
+            throw FlyFunSignInError.needsApple
+        } catch RemoteError.server(status: 409) {
+            throw FlyFunSignInError.linkedElsewhere
+        }
+    }
+
+    /// Takes the airline of this Apple user back from the FlyFun account it is linked to. The
+    /// server ends all the airline's sessions, on every device, and gives a new one.
+    func unlink(identityToken: String, nonce: BoardingAppleNonce) async throws {
+        let proof = Airline.SignIn(identityToken: identityToken, nonce: nonce.raw, airlineName: nil)
+        let session : Airline.Session = try await self.post("airline/unlink", proof, authorized: false)
+        guard session.airline.validAirline else { throw RemoteError.unexpectedResponse }
+        Logger.net.info("Airline disconnected from FlyFun")
+        self.store.unlinkedFromFlyFun()
+        self.store.signedIn(session: session)
+    }
+
+    /// Whether the airline accepts this token (GET of the airline, nothing changed)
+    private func tokenWorks(airlineIdentifier : String, token : String) async throws -> Bool {
+        let request = try self.request(point: "airline/\(airlineIdentifier)", method: "GET", bearer: "Bearer \(token)")
+        do {
+            _ = try await self.send(request, expiresSession: false)
+            return true
+        } catch RemoteError.server(status: 401), RemoteError.server(status: 404) {
             return false
         }
-        
-        return true
-    }
-    private func registerObject<Type:Codable>(point: String, object: Codable, requireAirline : Bool = true, completion: @escaping (Type?) -> Void) {
-        var airline : Airline? = nil
-        if requireAirline {
-            airline = Settings.shared.currentAirline
-            
-            guard airline != nil
-            else { completion(nil); return }
-        }
-        
-        guard let request = self.jsonPostRequest(point: point, data: object, airline: airline, queryItems: []) else { completion(nil); return }
-        
-        URLSession.shared.dataTask(with: request){
-            data, response, error in
-            guard self.validateResponse(request: request, data: data, response: response, error: error)
-            else {
-                completion(nil)
-                return
-            }
-            guard let data = data else { completion(nil); return }
-           
-            do {
-                let retrieved = try RemoteService.decoder.decode(Type.self, from: data)
-                Logger.net.info("registered successful \(point.shortenedPoint)")
-                completion(retrieved)
-            }catch{
-                Logger.net.error("Failed to decode \(point.shortenedPoint) with error: \(error)")
-                completion(nil)
-            }
-        }.resume()
-    }
-    private func retrieveObject<Type : Decodable>(point: String, completion: @escaping (Type?) -> Void) {
-        guard Settings.shared.currentAirline != nil,
-              let url = self.url(point: point)
-        else { completion(nil); return }
-        
-        var request = URLRequest(url: url)
-        request.setValue(Settings.shared.authorizationBearer, forHTTPHeaderField: "Authorization")
-        URLSession.shared.dataTask(with: request){
-            data, response, error in
-            guard self.validateResponse(request: request, data: data, response: response, error: error)
-            else {
-                completion(nil)
-                return
-            }
-            guard let data = data else { completion(nil); return }
-           
-            do {
-                let retrieved = try RemoteService.decoder.decode(Type.self, from: data)
-                Logger.net.info("retrieved successful \(point.shortenedPoint)")
-                completion(retrieved)
-            }catch{
-                Logger.net.error("Failed to decode \(point.shortenedPoint) with error: \(error)")
-                completion(nil)
-            }
-        }.resume()
     }
 
-    private func deleteObject(point : String, completion: @escaping (Bool) -> Void) {
-        guard Settings.shared.currentAirline != nil,
-              let url = self.url(point: point)
-        else { completion(false); return }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "DELETE"
-        request.setValue(Settings.shared.authorizationBearer, forHTTPHeaderField: "Authorization")
-        Logger.net.info("Delete \(point.shortenedPoint)")
-        URLSession.shared.dataTask(with: request) {
-            data, response, error in
-            guard self.validateResponse(request: request, data: data, response: response, error: error)
-            else {
-                completion(false)
-                return
-            }
-
-            Logger.net.info("deleted successful \(point.shortenedPoint)")
-            completion(true)
-        }.resume()
-    }
-    
-
-    
-    //MARK: - Airline
-    /// Create the airline of the Apple user, or get it back if it already exists.
-    func signIn(identityToken: String, nonce: AppleSignInNonce, airlineName: String?, completion : @escaping (Airline?) -> Void) {
-        let signIn = Airline.SignIn(identityToken: identityToken, nonce: nonce.raw, airlineName: airlineName)
-        self.registerObject(point: "airline/create", object: signIn, requireAirline: false) { (session : Airline.Session?) in
-            if let session = session, session.airline.validAirline {
-                Logger.net.info("Signed in")
-                Settings.shared.signedIn(session: session)
-                completion(session.airline)
-            }else{
-                Logger.net.error("Failed to sign in")
-                completion(nil)
-            }
+    /// Start the session `FlyFunSignIn` chose
+    func adopt(session : Airline.Session) {
+        Logger.net.info("Signed in with FlyFun")
+        self.store.signedIn(session: session)
+        if let identifier = session.airline.airlineIdentifier {
+            self.store.linkedToFlyFun(airlineIdentifier: identifier)
         }
     }
-    func renameCurrentAirline(name: String, completion : @escaping (Airline?) -> Void) {
-        guard let airlineIdentifier = Settings.shared.currentAirline?.airlineIdentifier
-        else { completion(nil); return }
-        self.registerObject(point: "airline/\(airlineIdentifier)", object: Airline.Rename(airlineName: name)) { (airline : Airline?) in
-            if let airline = airline {
-                Settings.shared.currentAirline = airline
-            }
-            completion(airline)
-        }
+
+    @discardableResult
+    func renameCurrentAirline(name: String) async throws -> Airline {
+        let airline : Airline = try await self.post(try self.airlinePoint(), Airline.Rename(airlineName: name))
+        self.store.currentAirline = airline
+        return airline
     }
+
     /// Signs out here whatever happens, and asks the server to revoke this device's token.
-    func signOut() {
-        if let airlineIdentifier = Settings.shared.currentAirline?.airlineIdentifier {
-            self.deleteObject(point: "airline/\(airlineIdentifier)/token") { _ in }
-        }
-        Settings.shared.currentAirline = nil
-    }
-    func retrieveCurrentAirline(completion : @escaping (Airline?) -> Void) {
-        guard let airline = Settings.shared.currentAirline,
-              let airlineIdentifier = airline.airlineIdentifier
-        else { completion(nil); return }
-        
-        self.retrieveObject(point: "airline/\(airlineIdentifier)", completion: completion)
-    }
-    func retrieveAndCheckCurrentAirlineKeys(){
-        guard let point = self.point(api: "keys", airline: Settings.shared.currentAirline) else { return }
-        self.retrieveObject(point: point) {
-            (keys : Airline.Keys?) in
-            if let keys = keys {
-                let existing = Settings.shared.airlinePublicKey
-                // if we have keys, check if they changed (they shouldn't)
-                if existing == "" {
-                    // if no existing keys save the one we have
-                    Logger.app.info("Registered new public key")
-                    Settings.shared.airlinePublicKey = keys.publicKey
-                }
-                else if keys.publicKey != existing {
-                    Logger.app.error("Keys changed!")
-                    // We won't do anything, this is not intended to be the most secure app
-                    // But here we should invalidate validation of tickets,
-                    Settings.shared.airlinePublicKey = keys.publicKey
-                }
-            }
+    func signOut() async {
+        if let point = try? self.airlinePoint("token"),
+           let request = try? self.request(point: point, method: "DELETE") {
+            // forget the session first: the user sees the sign in screen at once. If the
+            // revoke fails (offline), the token stays valid on the server until it expires;
+            // send() logs it
+            self.store.currentAirline = nil
+            _ = try? await self.send(request)
+        }else{
+            self.store.currentAirline = nil
         }
     }
-    func deleteCurrentAirline(completion: @escaping (Bool) ->Void) {
-        guard let airline = Settings.shared.currentAirline,
-              let airlineIdentifier = airline.airlineIdentifier
-        else { completion(false); return }
-        self.deleteObject(point: "airline/\(airlineIdentifier)", completion: completion)
+
+    func retrieveCurrentAirline() async throws -> Airline {
+        return try await self.get(try self.airlinePoint())
     }
-    func retrieveAirlineSettings(completion: @escaping (Airline.Settings?) -> Void){
-        guard let airline = Settings.shared.currentAirline,
-              let airlineIdentifier = airline.airlineIdentifier
-        else { completion(Airline.Settings()); return }
-        self.retrieveObject(point: "airline/\(airlineIdentifier)/settings", completion: completion)
+
+    /// Fetches the airline's public key, and remembers it to check tickets
+    func retrieveAndCheckCurrentAirlineKeys() async throws {
+        let keys : Airline.Keys = try await self.get(try self.airlinePoint("keys"))
+        let existing = self.store.airlinePublicKey
+        if existing == "" {
+            Logger.app.info("Registered new public key")
+        }else if keys.publicKey != existing {
+            // This is not intended to be the most secure app: we only log it, but here
+            // we should invalidate the validation of tickets
+            Logger.app.error("Keys changed!")
+        }
+        self.store.airlinePublicKey = keys.publicKey
     }
-    func updateAirlineSettings(settings : Airline.Settings, completion : @escaping (Airline.Settings?) -> Void) {
-        guard let airline = Settings.shared.currentAirline,
-              let airlineIdentifier = airline.airlineIdentifier
-        else { completion(nil); return }
-        self.registerObject(point: "airline/\(airlineIdentifier)/settings", object: settings, completion: completion)
+
+    func deleteCurrentAirline() async throws {
+        try await self.delete(try self.airlinePoint())
     }
-   
+
+    func retrieveAirlineSettings() async throws -> Airline.Settings {
+        return try await self.get(try self.airlinePoint("settings"))
+    }
+
+    @discardableResult
+    func updateAirlineSettings(settings : Airline.Settings) async throws -> Airline.Settings {
+        return try await self.post(try self.airlinePoint("settings"), settings)
+    }
+
     //MARK: - Aircrafts
-    func retrieveAircraftList(completion : @escaping ([Aircraft]?) -> Void) {
-        guard let point = self.point(api: "aircraft/list", airline: Settings.shared.currentAirline) else { completion(nil); return }
-        self.retrieveObject(point: point, completion: completion)
+
+    func retrieveAircraftList() async throws -> [Aircraft] {
+        return try await self.get(try self.airlinePoint("aircraft/list"))
     }
-    func registerAircraft(aircraft: Aircraft, completion: @escaping (Aircraft?) -> Void) {
-        guard let point = self.point(api: "aircraft/create", airline: Settings.shared.currentAirline) else { return }
-        self.registerObject(point: point, object: aircraft, completion: completion)
+
+    /// Creates the aircraft, or updates it if it has an identifier
+    func registerAircraft(aircraft: Aircraft) async throws -> Aircraft {
+        return try await self.post(try self.airlinePoint("aircraft/create"), aircraft)
     }
-    func deleteAircraft(aircraft: Aircraft, completion: @escaping (Bool)->Void) {
-        guard let aircraftId = aircraft.aircraft_identifier
-        else { completion(false); return }
-        guard let point = self.point(api: "aircraft/\(aircraftId)", airline: Settings.shared.currentAirline) else { completion(false); return }
-        self.deleteObject(point: point, completion: completion)
+
+    func deleteAircraft(aircraft: Aircraft) async throws {
+        let aircraftId = try self.identifier(aircraft.aircraft_identifier)
+        try await self.delete(try self.airlinePoint("aircraft/\(aircraftId)"))
     }
 
     //MARK: - Passengers
-    func retrievePassengerList(completion : @escaping ([Passenger]?) -> Void) {
-        guard let point = self.point(api: "passenger/list", airline: Settings.shared.currentAirline) else { completion(nil); return }
-        self.retrieveObject(point: point, completion: completion)
+
+    func retrievePassengerList() async throws -> [Passenger] {
+        return try await self.get(try self.airlinePoint("passenger/list"))
     }
 
-    func registerPassenger(passenger : Passenger, completion: @escaping (Passenger?) -> Void) {
-        guard let point = self.point(api: "passenger/create", airline: Settings.shared.currentAirline) else { completion(nil); return }
-        self.registerObject(point: point, object: passenger, completion: completion)
+    /// Creates the passenger, or updates it if it has an identifier
+    @discardableResult
+    func registerPassenger(passenger : Passenger) async throws -> Passenger {
+        return try await self.post(try self.airlinePoint("passenger/create"), passenger)
     }
-    
+
     //MARK: - Flights
-    func retrieveFlightList(aircraft : Aircraft? = nil, completion : @escaping ([Flight]?) -> Void) {
-        let api = aircraft?.aircraft_identifier == nil ? "flight/list" : "aircraft/\(aircraft!.aircraft_identifier!)/flights"
-        
-        guard let point = self.point(api: api, airline: Settings.shared.currentAirline) else { completion(nil); return }
-        self.retrieveObject(point: point, completion: completion)
-    }
-    func scheduleFlight(flight: Flight, completion: @escaping (Flight?) -> Void) {
-        guard let aircraftId = flight.aircraft.aircraft_identifier
-        else { completion(nil); return }
-        guard let point = self.point(api: "flight/plan/\(aircraftId)", airline: Settings.shared.currentAirline) else { completion(nil); return }
-        self.registerObject(point: point, object: flight, completion: completion)
-    }
-    func amendFlight(flight: Flight, completion: @escaping (Flight?)->Void) {
-        guard let flightId = flight.flight_identifier
-        else { completion(nil); return }
-        guard let point = self.point(api: "flight/amend/\(flightId)", airline: Settings.shared.currentAirline) else { completion(nil); return }
-        self.registerObject(point: point, object: flight, completion: completion)
-    }
-    func deleteFlight(flight: Flight, completion: @escaping (Bool)->Void) {
-        guard let flightId = flight.flight_identifier
-        else { completion(false); return }
-        guard let point = self.point(api: "flight/\(flightId)", airline: Settings.shared.currentAirline) else { completion(false); return }
-        self.deleteObject(point: point, completion: completion)
+
+    /// All flights, or those of one aircraft
+    func retrieveFlightList(aircraft : Aircraft? = nil) async throws -> [Flight] {
+        if let aircraftId = aircraft?.aircraft_identifier {
+            return try await self.get(try self.airlinePoint("aircraft/\(aircraftId)/flights"))
+        }
+        return try await self.get(try self.airlinePoint("flight/list"))
     }
 
+    func scheduleFlight(flight: Flight) async throws -> Flight {
+        let aircraftId = try self.identifier(flight.aircraft.aircraft_identifier)
+        return try await self.post(try self.airlinePoint("flight/plan/\(aircraftId)"), flight)
+    }
+
+    func amendFlight(flight: Flight) async throws -> Flight {
+        let flightId = try self.identifier(flight.flight_identifier)
+        return try await self.post(try self.airlinePoint("flight/amend/\(flightId)"), flight)
+    }
+
+    func deleteFlight(flight: Flight) async throws {
+        let flightId = try self.identifier(flight.flight_identifier)
+        try await self.delete(try self.airlinePoint("flight/\(flightId)"))
+    }
 
     //MARK: - Tickets
-    func retrieveTicketList(flight: Flight? = nil, passenger: Passenger? = nil, completion : @escaping ([Ticket]?) -> Void) {
+
+    /// All tickets, or those of one flight, or of one passenger
+    func retrieveTicketList(flight: Flight? = nil, passenger: Passenger? = nil) async throws -> [Ticket] {
         var api = "ticket/list"
         if let flight_identifier = flight?.flight_identifier {
             api = "flight/\(flight_identifier)/tickets"
         }else if let passenger_identifier = passenger?.passenger_identifier {
             api = "passenger/\(passenger_identifier)/tickets"
         }
-        
-        guard let point = self.point(api: api, airline: Settings.shared.currentAirline) else { completion(nil); return }
-        self.retrieveObject(point: point, completion: completion)
+        return try await self.get(try self.airlinePoint(api))
     }
-    func deleteTicket(ticket: Ticket, completion: @escaping (Bool)->Void) {
-        guard let ticketId = ticket.ticket_identifier
-        else { completion(false); return }
-        guard let point = self.point(api: "ticket/\(ticketId)", airline: Settings.shared.currentAirline) else { completion(false); return }
-        self.deleteObject(point: point, completion: completion)
+
+    func deleteTicket(ticket: Ticket) async throws {
+        let ticketId = try self.identifier(ticket.ticket_identifier)
+        try await self.delete(try self.airlinePoint("ticket/\(ticketId)"))
     }
-    
-    func issueTicket(ticket : Ticket, completion: @escaping (Ticket?)->Void){
-        guard let flightId = ticket.flight.flight_identifier,
-              let passengerId = ticket.passenger.passenger_identifier
-        else { completion(nil); return }
-        guard let point = self.point(api: "ticket/issue/\(flightId)/\(passengerId)", airline: Settings.shared.currentAirline)
-        else { completion(nil); return }
-        self.registerObject(point: point, object: ticket, completion: completion)
+
+    /// Issues the ticket, or updates it if it was issued already
+    func issueTicket(ticket : Ticket) async throws -> Ticket {
+        let flightId = try self.identifier(ticket.flight.flight_identifier)
+        let passengerId = try self.identifier(ticket.passenger.passenger_identifier)
+        return try await self.post(try self.airlinePoint("ticket/issue/\(flightId)/\(passengerId)"), ticket)
     }
-    
-    func verifyTicket(signature: Ticket.Signature, completion : @escaping (Ticket?) -> Void) {
-        guard let point = self.point(api: "ticket/verify", airline: Settings.shared.currentAirline)
-        else { completion(nil); return }
-        self.registerObject(point: point, object: signature, completion: completion)
+
+    /// The ticket a scanned boarding pass is for, if its signature is valid
+    func verifyTicket(signature: Ticket.Signature) async throws -> Ticket {
+        return try await self.post(try self.airlinePoint("ticket/verify"), signature)
     }
 }

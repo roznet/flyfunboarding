@@ -9,6 +9,7 @@ Mirrors PHP Signature.php behavior:
 """
 import hashlib
 import base64
+import logging
 import os
 import re
 from pathlib import Path
@@ -20,7 +21,10 @@ from cryptography.hazmat.backends import default_backend
 
 from app.config import settings
 
-# Key files are named after the airline's apple_identifier, which the caller chooses:
+logger = logging.getLogger(__name__)
+
+# Key files are named after the airline's apple_identifier (which the caller chooses) or a
+# random key_name (airline_key_name):
 # no path separators and no leading dot, so a name can't leave KEYS_PATH.
 KEY_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
 KEY_NAME_MAX_LENGTH = 128
@@ -32,6 +36,20 @@ def is_safe_key_name(base_name: str) -> bool:
         len(base_name) <= KEY_NAME_MAX_LENGTH
         and re.fullmatch(KEY_NAME_PATTERN, base_name) is not None
     )
+
+
+# Key names of airlines made by FlyFun sign-in start with this; an Apple id never may (the
+# legacy sign-in takes any Apple id as sent), so no airline can name another one's keys
+KEY_NAME_PREFIX = "ffb-"
+
+
+def airline_key_name(airline_json: dict) -> str:
+    """
+    Base name of an airline's key files. Airlines made by FlyFun sign-in have no Apple id:
+    theirs is random and stored as `key_name`. Older airlines keep their Apple id as the name
+    (renaming their keys would invalidate their tickets).
+    """
+    return airline_json.get("key_name") or airline_json.get("apple_identifier") or ""
 
 
 def _write_private(path: Path, data: bytes) -> None:
@@ -201,8 +219,14 @@ class SignatureService:
         """Delete the key pair of base_name, if any."""
         if not is_safe_key_name(base_name):
             return
+        found = False
         for ext in ("pem", "pub"):
-            (Path(settings.KEYS_PATH) / f"{base_name}.{ext}").unlink(missing_ok=True)
+            path = Path(settings.KEYS_PATH) / f"{base_name}.{ext}"
+            found |= path.exists()
+            path.unlink(missing_ok=True)
+        if found:
+            # Can't be undone: the airline's tickets are no longer valid. Never the key name
+            logger.warning("Key pair of a deleted airline removed")
 
     def export_public_keys(self) -> dict[str, str]:
         """

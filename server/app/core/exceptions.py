@@ -5,9 +5,6 @@ from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-import logging
-
-logger = logging.getLogger(__name__)
 
 
 class APIError(Exception):
@@ -57,6 +54,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=exc.status_code,
             content={"detail": exc.detail, "status_code": exc.status_code},
+            headers=exc.headers,  # Retry-After
         )
 
     @app.exception_handler(RequestValidationError)
@@ -80,14 +78,5 @@ def register_exception_handlers(app: FastAPI) -> None:
             },
         )
 
-    @app.exception_handler(Exception)
-    async def generic_exception_handler(
-        request: Request, exc: Exception
-    ) -> JSONResponse:
-        """Catch-all for unexpected errors."""
-        logger.exception("Unhandled exception", exc_info=exc)
-        return JSONResponse(
-            status_code=500,
-            content={"detail": "Internal server error", "status_code": 500},
-        )
-
+    # No handler for Exception: core/security.py's RedactedErrorMiddleware answers 500 and
+    # logs it without its message.

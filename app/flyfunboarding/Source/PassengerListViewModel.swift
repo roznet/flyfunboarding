@@ -29,8 +29,9 @@ import Foundation
 import SwiftUI
 import Contacts
 
-class PassengerListViewModel : ObservableObject {
-    @Published var passengers : [Passenger] = []
+@Observable
+final class PassengerListViewModel {
+    var passengers : [Passenger] = []
     var syncWithRemote : Bool = true
     
     init(passengers : [Passenger], syncWithRemote: Bool = true) {
@@ -38,24 +39,30 @@ class PassengerListViewModel : ObservableObject {
         self.syncWithRemote = syncWithRemote
     }
 
-    func retrievePassengers() {
+    func retrievePassengers(remote : RemoteService) {
         if self.syncWithRemote {
-            RemoteService.shared.retrievePassengerList() {
-                passengers in
-                DispatchQueue.main.async {
-                    self.passengers = passengers?.sorted(by: { $0.moreRecent(than: $1) }) ?? []
-                }
+            ErrorReporter.run {
+                let passengers = try await remote.retrievePassengerList()
+                self.passengers = passengers.sorted(by: { $0.moreRecent(than: $1) })
             }
         }
     }
     
-    func add(passenger: Passenger, completion: @escaping (Passenger?) -> Void) {
-        RemoteService.shared.registerPassenger(passenger: passenger) {
-            _ in
-            // Does not matter if failed or not, just retrieve
-            self.retrievePassengers()
+    func add(passenger: Passenger, remote : RemoteService, completion: @escaping (Passenger?) -> Void) {
+        ErrorReporter.run {
+            defer { self.retrievePassengers(remote: remote) }
+            completion(try await remote.registerPassenger(passenger: passenger))
         }
     }
-    
-    
+
+    /// Adds the names of a people CSV as passengers, one after the other (issue #24). Only
+    /// the name is sent: a passenger without a contact, as one added by hand.
+    func importNames(_ names : [ImportedName], remote : RemoteService) {
+        ErrorReporter.run {
+            defer { self.retrievePassengers(remote: remote) }
+            for name in names {
+                try await remote.registerPassenger(passenger: Passenger(name: name.formattedName))
+            }
+        }
+    }
 }

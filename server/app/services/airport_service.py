@@ -1,7 +1,7 @@
 """
 Airport service for airport data access.
 
-Reads app/data/airports.db, an extract of the airport table that the app ships
+Reads app/data/airports.db, the airports of every app version still in use
 (scripts/build_airports_db.py), so that every airport a user can pick is known here.
 Matches PHP Airport class behavior.
 """

@@ -31,9 +31,10 @@ Infrastructure setup for the Python/FastAPI server on DigitalOcean, including Do
 
 ### Dockerfile (`server/Dockerfile`)
 
-Multi-stage build:
-1. **Builder** — Python 3.13-slim, installs deps into `/opt/venv`
-2. **Runtime** — Python 3.13-slim, copies venv + app code, runs as non-root `appuser`
+One stage, Python 3.13-slim, as flyfun-forms:
+- Installs `server/requirements.lock` with `--require-hashes`, then `pip check`. The lock pins every runtime dependency with its PyPI hashes, so the image gets what CI tested. After changing `[project].dependencies` in `pyproject.toml`, run `server/scripts/lock.sh` (needs `uv`); CI fails if the lock no longer satisfies `pyproject.toml`. The project itself is not installed: uvicorn imports `app/` from `/app`.
+- Runs as `appuser`, **UID 1000**: the host's `keys/` belongs to it (the old image's `useradd` gave the same UID). Changing the UID makes `keys/` unwritable and new airlines fail.
+- No curl: the health check is a Python one-liner.
 
 ```
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
@@ -53,14 +54,21 @@ services:
       DB_HOST: shared-mysql     # Docker DNS resolves to MySQL container
       CERTIFICATE_PATH: /app/certs/certificate.pem
       KEYS_PATH: /app/keys
-      # ... DB_USER, DB_NAME, DEBUG, LOG_LEVEL, CORS_ORIGINS, USE_PUBLIC_KEY_SIGNATURE
+      # ... DB_USER, DB_NAME, DEBUG, USE_PUBLIC_KEY_SIGNATURE, APPLE_APP_IDS, LEGACY_AUTH_UNTIL
     ports: ["127.0.0.1:8010:8000"]  # Localhost only; Caddy handles external
     networks: [shared-services]
     volumes:
       - ../certs:/app/certs:ro
       - ../keys:/app/keys       # read-write: the server creates per-airline key pairs
       - ../images:/app/images:ro
+    read_only: true             # hardening, as flyfun-forms
+    tmpfs: ["/tmp:size=64m,mode=1777"]   # .pkpass temp files
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    deploy: {resources: {limits: {memory: 384M}}}   # ~85 MB in use
 ```
+
+The image's file system is read-only: the app writes only to `keys/` and, while it builds a `.pkpass`, to temp files in `/tmp` (deleted after). Checked 2026-12-29 by running this compose file and creating an airline (keys written), a ticket, the page and a `.pkpass`. Anything new that writes a file must write to `/tmp` or a volume.
 
 ### Configuration and secrets
 
@@ -68,7 +76,7 @@ Two files in `server/`, both gitignored and dockerignored:
 
 | File | Contents | How it reaches the container |
 |------|----------|------------------------------|
-| `.env` | Plain config (`DB_USER`, `DB_NAME`, `DEBUG`, `LOG_LEVEL`, `CORS_ORIGINS`, `USE_PUBLIC_KEY_SIGNATURE`, `APPLE_APP_IDS`, `LEGACY_AUTH_UNTIL`) plus host paths for running outside Docker | Compose reads it automatically for the `${...}` values in `environment:`. Never passed whole: its host paths (`CERTIFICATE_PATH`, `KEYS_PATH`, ...) must not override the container paths |
+| `.env` | Plain config (`DB_USER`, `DB_NAME`, `DEBUG`, `USE_PUBLIC_KEY_SIGNATURE`, `APPLE_APP_IDS`, `LEGACY_AUTH_UNTIL`, `FLYFUN_*`) plus host paths for running outside Docker | Compose reads it automatically for the `${...}` values in `environment:`. Never passed whole: its host paths (`CERTIFICATE_PATH`, `KEYS_PATH`, ...) must not override the container paths |
 | `.env.secrets` | `DB_PASSWORD`, `SECRET`, `CERTIFICATE_PASSWORD`. Sops-encrypted in the config repo, installed mode 600 by syncfiles | `env_file:` (verbatim, no `${...}` interpolation in the compose file) |
 
 Rules:
@@ -99,6 +107,24 @@ App versions before verified Sign in with Apple are accepted until `LEGACY_AUTH_
 SELECT COUNT(DISTINCT airline_id) FROM AirlineTokens;
 ```
 
+### Turning on FlyFun sign-in
+
+Off by default (`FLYFUN_SIGNIN=false`), so the server can be deployed first. To turn it on:
+
+1. Weather runs flyfun-common 0.6.22 or later and its migration 130 (`app_user_handles`), then `APP_TICKET_AUDIENCES=boarding`, on weather only (flyfun-common `designs/app-ticket.md`). Boarding's bundle id is never in `APPLE_APP_IDS` there.
+2. `server/.env`: `FLYFUN_SIGNIN=true`. Then `docker compose up -d`. There is no new secret and **no MySQL grant**: boarding asks weather over https, and has no access to FlyFun's database.
+3. Check: the log has no "FlyFun sign-in is misconfigured" (an http `FLYFUN_URL`) and no "FlyFun users not read"; a sign-in from the app works.
+
+"FlyFun says N of M linked users are deleted" is logged every hour, from 20 hours before their airlines and keys are deleted for good. If N looks wrong, stop it with `FLYFUN_SIGNIN=false` and `docker compose up -d`, then look at weather's `app_user_handles` and `users`.
+
+If "FlyFun users not read" goes on in the log (every hour), linked airlines work for a week on the last answer, then get 503.
+
+With `FLYFUN_SIGNIN=false` (a rollback), linked airlines keep working on FlyFun's last answer until their token is `LINKED_TOKEN_DAYS` old. Suspensions, "log out everywhere" and deletions no longer reach boarding until it is on again: it asks at startup.
+
+A database that already has `AirlineUsers` from before the columns `handle`, `state`, `valid_after`, `checked` and `deleted_since` (a development one; production never had it) needs `DROP TABLE AirlineUsers;` once.
+
+`AirlineUsers` is created at startup like `AirlineTokens`; the server's database user needs `CREATE` and `REFERENCES` on its own database, which it already uses for `AirlineTokens`. Linked airlines so far: `SELECT COUNT(*) FROM AirlineUsers;`
+
 ### Secret files read at runtime
 
 All of these must be encrypted in the config repo and backed up:
@@ -109,7 +135,7 @@ All of these must be encrypted in the config repo and backed up:
 | `certs/certificate.key` | `boarding_pass_service._get_key_path()` | **Pass signing private key.** The key path is derived from `CERTIFICATE_PATH`: `certificate.pem` becomes `certificate.key` (it falls back to `certificate.pem` itself if no `.key` exists). It must be an unencrypted PEM, because `passes-rs-py` gets no password |
 | `certs/certificate.pem` | `_get_cert_path()` | Pass Type ID certificate (public, but needed) |
 | `certs/AppleWWDRCA.pem` | `WWDR_PATH` | Apple intermediate (public, re-downloadable) |
-| `keys/<apple_identifier>.pem` | `SignatureService` | Per-airline RSA private keys, **created by the server** at airline registration (hence the rw mount). Used for QR signatures when `USE_PUBLIC_KEY_SIGNATURE=true`. Losing them invalidates that airline's signatures |
+| `keys/<apple_identifier>.pem` | `SignatureService` | Per-airline RSA private keys, **created by the server** at airline registration (hence the rw mount). Airlines made by FlyFun sign-in use a random `key_name` stored in their JSON instead of the Apple id. Used for QR signatures when `USE_PUBLIC_KEY_SIGNATURE=true`. Losing them invalidates that airline's signatures |
 | `keys/<apple_identifier>.pub` | `SignatureService` | Matching public keys |
 
 `certs/Certificates.p12` is **not** read at runtime. It is only a backup of cert + key.
@@ -270,16 +296,21 @@ These are real issues encountered during the PHP-to-Python migration. Each one c
 
 ## Health Checks
 
-- **Docker healthcheck**: `curl -f http://localhost:8000/health` (every 30s)
+- **Docker healthcheck**: Python `urllib` on `http://localhost:8000/health` (every 30s; the image has no curl)
 - **Application**: `GET /health` returns `{"status": "ok"}`
 - **Database**: `GET /api/v1/status` checks if Airlines table exists
 
 ## Logs
 
 ```bash
-# Container logs
+# Container logs. Access log paths show `…` instead of identifiers and query strings, and
+# unhandled errors show type, route and code lines but no message (app/core/security.py)
 docker compose logs -f
 
 # Caddy logs
 docker logs -f caddy
 ```
+
+Caddy's log for boarding is rolled daily and kept 90 days, with identifiers masked (its configuration isn't in this repo). The privacy policy says so (`PRIVACY.md`, `app/appstore/privacy.md`): change them together.
+
+The 4.0 policy also says that requests are counted per address and per airline: publish it only once the server that does it is deployed.

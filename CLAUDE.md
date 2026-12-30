@@ -3,8 +3,8 @@
 iOS app (`app/`, SwiftUI) and its server (`server/`, FastAPI + MySQL, https://boarding.flyfun.aero)
 to issue joke boarding passes for private flights, with Apple Wallet passes. Public repo.
 
-Start with `designs/INDEX.md`. The three live docs are `server-architecture.md`,
-`ios-server-contract.md` and `deployment.md`; the others are history of the PHP migration.
+Start with `designs/INDEX.md`. The live docs are `server-architecture.md`, `ios-app.md`,
+`ios-server-contract.md` and `deployment.md`; `designs/archive/` is history of the PHP migration.
 
 ## Layout
 
@@ -12,12 +12,11 @@ Start with `designs/INDEX.md`. The three live docs are `server-architecture.md`,
 |---|---|
 | `app/flyfunboarding/Source/` | App code. Server calls are all in `RemoteService.swift` |
 | `app/flyfunboardingTests/` | Unit tests, and `serverContractTests` (opt-in, needs a local server) |
-| `app/flyfunairports/` | Second, unreleased app in the same project |
-| `app/appstore/` | App Store description and privacy text |
+| `app/appstore/` | App Store description, privacy text and label, notes for App Review (not built, no iOS CI) |
 | `server/app/`, `server/tests/` | The API and its tests |
 | `images/` | Wallet pass images, mounted by the server's container (not baked in the image) |
 | `release-notes/` | App Store "What's New", one `ios-X.Y.txt` per version |
-| `scripts/` | Release tooling (`asc.py`, `bump_version.py`, `check_app_resources.py`) and `check_pbxproj.py` |
+| `scripts/` | Release tooling (`asc.py`, `bump_version.py`, `check_app_resources.py`), `stage_labels.py` |
 
 ## Build and test
 
@@ -39,7 +38,7 @@ xcodebuild test -project app/flyfunboarding.xcodeproj -scheme flyfunboarding \
   -destination 'platform=iOS Simulator,name=iPhone 17' -resultBundlePath <new path>
 ```
 
-- 8 tests: 7 pass and the contract test is skipped. Run them signed: they use the keychain.
+- About 40 tests; the contract test is skipped without a local server. Run them signed: `testSessionInSettings` uses the keychain.
 - **Files that aren't in git.** `secrets.json` (only URLs, no secret), `python/airports.db`,
   `python/timezones/` and the tests' `samples/`. Without the timezones the app doesn't build;
   without `airports.db` a build phase creates an **empty** one and the app finds no airport.
@@ -48,11 +47,22 @@ xcodebuild test -project app/flyfunboarding.xcodeproj -scheme flyfunboarding \
 - **Contract test**: calls every endpoint the app uses on a local server. Run it when a change
   touches what the two exchange (`designs/ios-server-contract.md`, last section).
 
-CI: `server-tests.yml` runs the server's suite on PRs and `main`. `ios-build.yml` compiles the
-app and its tests on every push touching `app/`, but runs none. The review bot only reads code.
+Local server for the simulator and the contract test: `/devserver` (https on 8443, tmux `boarding`).
+
+CI: `server-tests.yml` runs the server's suite on PRs and `main`. `ios-build.yml` only
+compiles the app and its tests, on pushes to cloud branches (`claude/**`) touching `app/`
+outside `app/appstore/`: no test runs there. The unit tests run on the Mac before a merge and
+a release, and nightly on `main` (`ios-nightly.yml`, not the contract test), which opens no
+issue when red: when reporting status or releasing, check that its last run is green and recent
+(GitHub turns the schedule off after 60 days without activity). The review bot only reads code.
 
 ## Things that bite
 
+- **A break-in here must not help anyone into another FlyFun app** (they hold passport data).
+  Boarding never has `JWT_SECRET` or another app's key, the shared database's password or any
+  access to FlyFun's tables, a FlyFun login (session JWT or cookie, not even in a log),
+  or anything about a passenger beyond a name. Breaking this is a Critical finding. How the
+  server keeps to it: `designs/server-architecture.md`, "Security".
 - **App and server are released separately, and old app versions stay in use.** The server
   must keep working with the App Store version; the app must work with today's server.
   JSON names, date formats (ISO 8601 with time zone) and URLs are in `ios-server-contract.md`.
@@ -65,8 +75,12 @@ app and its tests on every push touching `app/`, but runs none. The review bot o
   file instead: the server runs and `/health` is fine, but passes lose the airport names.
 - **Secrets**: never in `environment:` of the compose file, never printed.
 - **Never commit real user data**: passenger names, Apple ids, tickets. Fixtures are invented.
-- `project.pbxproj` has no synchronized folders: a new Swift file has to be added by hand
-  (`scripts/check_pbxproj.py` checks it).
+- **Synchronized folders** (`app/flyfunboarding/`, `app/flyfunboardingTests/`): every file in them is
+  compiled or copied into its target, so a new file needs no `project.pbxproj` edit, and a stray
+  file is built too. Files that must stay out are listed in the folder's exception set
+  (`Info.plist`, the entitlements, `python/` tooling and inputs, `secrets.sample.json`). A
+  gitignored file the build phases create (`secrets.json`, `airports.db`) is only picked up
+  from the next build of a fresh checkout: `/release-ios` checks the archived app for it.
 
 ## Development cycle
 
@@ -82,6 +96,12 @@ GitHub issues are plans for agents. One feature goes:
    finishes the remaining findings directly on `main`.
 6. `/deploy` for the server and `/release-ios` for the app, each when there is something to
    ship. If both change, the server ships first.
+
+**Stage labels** (`to-plan` / `to-start` / `implementing` on issues, `working` / `to-review` /
+`to-land` on PRs, flags `mac` / `question` / `blocked`) are kept by an Action and set by the skills
+through `python3 scripts/stage_labels.py`, never by hand (`designs/stage-labels.md`). Exit 3 (cloud):
+apply the printed `labels` list with the GitHub tools. `/brief-check <pr>` is a second opinion on
+a brief, for sign-in, access between airlines or the contract with old app versions.
 
 Design docs are updated in the same PR (`/sync-designs <doc path>`, scoped). These skills were
 ported from connectstats and connectstats_server: when a PR shows a gap, fix the skill here.

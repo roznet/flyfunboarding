@@ -5,12 +5,13 @@
   manifest) collect, and which required-reason APIs they call.
 
   Must stay consistent with app/appstore/privacy.md and with the App Privacy label in
-  App Store Connect.
+  App Store Connect (app/appstore/privacy-label.md has the answers and why).
 
   Required-reason APIs:
-    UserDefaults    CA92.1  app settings (rzutils SettingsPropertyStorage)
-    FileTimestamp   C617.1  stat() on the log file and attributes of downloaded files, in the
-                            app container (rzutils LCLLogFile, RZRemoteDownload)
+    UserDefaults    CA92.1  app settings (rzutils SettingsPropertyStorage, rzflight Speed and
+                            Heading)
+    FileTimestamp   C617.1  size of the log file and of a file to upload, in the app
+                            container (rzutils LCLLogFile, RZRemoteDownload)
 
   Not collected: the location, which stays on the device (nearest airport).
 -->
@@ -41,7 +42,7 @@
 	</array>
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
-		<!-- Names of the passengers, with the contact's identifier on the device if picked from Contacts -->
+		<!-- Names of the passengers, and the name of the FlyFun account (kept by FlyFun) -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeName</string>
@@ -54,7 +55,20 @@
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
-		<!-- The identifier from Sign in with Apple -->
+		<!-- The email of the FlyFun account, kept by FlyFun. The boarding server never gets it -->
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeEmailAddress</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<!-- The identifier from Sign in with Apple, the FlyFun user id and FlyFun's handle for it -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeUserID</string>
@@ -67,7 +81,8 @@
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
-		<!-- Airline name and settings, aircraft, flights and tickets -->
+		<!-- Airline name and settings, aircraft, flights and tickets, and the device identifier of
+		     a passenger picked from Contacts (an opaque code) -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeOtherUserContent</string>

@@ -30,8 +30,8 @@ import RZUtilsSwiftUI
 
 
 struct AirlineView: View {
-    @EnvironmentObject var accountModel : AccountModel
-    @StateObject var airlineViewModel = AirlineViewModel()
+    @Environment(\.remoteService) private var remote
+    @State var airlineViewModel = AirlineViewModel()
     //@State private var selectedTab = "Aircraft"
     
     var body: some View {
@@ -45,12 +45,12 @@ struct AirlineView: View {
                 PassengerListView()
                     .tabItem {
                         Image(systemName: "person")
-                        Text(NSLocalizedString("Passengers", comment: "tabItem"))
+                        Text(String(localized: "Passengers"))
                     }
                 AircraftListView()
                     .tabItem {
                         Image(systemName: "airplane")
-                        Text(NSLocalizedString("Aircraft", comment: "tabItem"))
+                        Text(String(localized: "Aircraft"))
                     }
                 ScanTicketView()
                     .tabItem {
@@ -60,19 +60,22 @@ struct AirlineView: View {
                 FlightListView()
                     .tabItem {
                         Image(systemName: "network")
-                        Text(NSLocalizedString("Flights", comment: "tabItem"))
+                        Text(String(localized: "Flights"))
                     }
                 TicketListView()
                     .tabItem {
                         Image(systemName: "wallet.pass")
-                        Text(NSLocalizedString("Tickets", comment: "tabItem"))
+                        Text(String(localized: "Tickets"))
                     }
             }
+        }
+        .task {
+            self.airlineViewModel.load(remote: self.remote)
         }
     }
     func update() {
         Logger.ui.info("Update name")
-        self.airlineViewModel.updateAirline()
+        self.airlineViewModel.updateAirline(remote: self.remote)
     }
     
     @State var settingsPresented = false
@@ -86,22 +89,12 @@ struct AirlineView: View {
             AccountAndSettingsView()
         }
     }
-    
-    func signOut() {
-        RemoteService.shared.signOut()
-        self.accountModel.signedIn = .notSignedIn
-    }
+
 }
 struct AirlineView_Previews: PreviewProvider {
     static var previews: some View {
         AirlineView(airlineViewModel: createAirlineViewModel())
-            .environmentObject(createAccountModel())
-    }
-    
-    static func createAccountModel() -> AccountModel {
-        let rv = AccountModel()
-        rv.signedIn = .signedIn
-        return rv
+            .previewEnvironment()
     }
     
     static func createAirlineViewModel() -> AirlineViewModel {

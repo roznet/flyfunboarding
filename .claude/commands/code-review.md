@@ -41,7 +41,7 @@ Before starting the review, read:
 - `CLAUDE.md` at the repo root, "Things that bite" above all
 - `designs/INDEX.md`, then the live docs relevant to the files being changed:
   `server-architecture.md`, `ios-server-contract.md`, `deployment.md`. The migration docs
-  (`MIGRATION_DESIGN.md`, `IMPLEMENTATION_PLAN.md`, `droplet-migration-plan.md`) are history,
+  in `designs/archive/` are history,
   not intent.
 - **The plan the PR implements.** Most PRs implement a GitHub issue that holds a detailed
   plan (`Closes #N` / `Addresses #N` in the body). Read it with its comments
@@ -127,6 +127,13 @@ Apply all of the following in the single pass:
 - A new or changed call is covered by `serverContractTests` and the contract doc.
 
 **Access control and security**
+- **Critical when broken:** boarding never holds `JWT_SECRET` or any key of another app, the
+  shared database's password or more columns than #22 names, a FlyFun login (session JWT or
+  cookie, not even passed through or logged), or passenger data beyond a name (no passport
+  data, no date of birth). A break-in here must not help anyone into another FlyFun app.
+- Logs hold no tokens, names, ticket ids or request bodies; error logs no exception message
+  (`core/security.py`). No cookies. A new public route goes in `test_route_access.py`'s
+  `PUBLIC_ROUTES` on purpose; the page has no inline script, and inline style only with the nonce.
 - Every route under `/airline/{id}` depends on `CurrentAirline`, and every query is limited
   to that airline. `direct_get_by_identifier` is only for the public boarding pass pages.
 - Another airline's identifier anywhere in the path or the body must not give access to its

@@ -27,9 +27,10 @@
 
 import SwiftUI
 
-class MatchedPassenger : ObservableObject {
+@Observable
+final class MatchedPassenger {
     private var passengers : [Passenger] = []
-    @Published var suggestions : [Passenger] = []
+    var suggestions : [Passenger] = []
 
     init(passengers : [Passenger]? = nil) {
         if let passengers = passengers {
@@ -41,20 +42,18 @@ class MatchedPassenger : ObservableObject {
         }
     }
 
-    func retrievePassengers() {
-        RemoteService.shared.retrievePassengerList() { found in
-            if let passengers = found {
-                DispatchQueue.main.async {
-                    self.passengers = passengers
-                    self.suggestions = passengers
-                }
-            }
+    func retrievePassengers(remote : RemoteService) {
+        ErrorReporter.run {
+            let passengers = try await remote.retrievePassengerList()
+            self.passengers = passengers
+            self.suggestions = passengers
         }
     }
 }
 
 struct PassengerPicker: View {
-    @StateObject var matchedPassenger = MatchedPassenger()
+    @Environment(\.remoteService) private var remote
+    @State var matchedPassenger = MatchedPassenger()
     @Binding var passenger : Passenger
     
     var completion : () -> Void = {}
@@ -69,7 +68,7 @@ struct PassengerPicker: View {
         }
         .standardNavigationBarTitle("Choose Passenger")
         .onAppear() {
-            self.matchedPassenger.retrievePassengers()
+            self.matchedPassenger.retrievePassengers(remote: remote)
         }
     }
 }

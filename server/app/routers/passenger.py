@@ -3,14 +3,14 @@ Passenger API router.
 
 Matches PHP PassengerController endpoints.
 """
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from sqlalchemy import JSON, cast, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 import uuid
 
 from datetime import datetime
 
-from app.core.limits import check_room
+from app.core.limits import check_room, limit_edit
 from app.dependencies import CurrentAirline, DbSession
 from app.database.tables import passengers, tickets
 from app.schemas.passenger import PassengerCreate, PassengerResponse
@@ -41,6 +41,7 @@ def passenger_identifier_from_apple_identifier(apple_identifier: str) -> str:
 
 @router.post("/create", response_model=PassengerResponse, status_code=status.HTTP_200_OK)
 async def create_passenger(
+    request: Request,
     passenger_data: PassengerCreate,
     airline: CurrentAirline,
     db: DbSession,
@@ -84,6 +85,7 @@ async def create_passenger(
 
     if existing is not None:
         passenger_identifier = existing.passenger_identifier
+        limit_edit(request, airline.airline_id)
         await db.execute(
             update(passengers)
             .where(passengers.c.passenger_id == existing.passenger_id)

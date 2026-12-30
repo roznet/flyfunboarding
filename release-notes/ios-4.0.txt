@@ -1,0 +1,7 @@
+- FlyFun Boarding is now part of FlyFun: sign in with your FlyFun account, the same one as FlyFun Weather and FlyFun Forms (Sign in with Apple, Google or an email code).
+- Updating? Your airline, passengers, flights and tickets are kept. Sign in with the FlyFun account you use in FlyFun Weather. If your flights aren't found, sign in with Apple once to bring them over, or start fresh.
+- Start a flight from FlyFun Weather, from a flight plan copied to the clipboard, or from a previous flight.
+- Departure times are entered in the departure airport's time zone, with UTC and the destination's zone one tap away.
+- Add passengers from the people file of FlyFun Forms: only their names are read.
+- Clearer messages when there is no connection or the server can't be reached.
+- Boarding passes issued by earlier versions keep working.

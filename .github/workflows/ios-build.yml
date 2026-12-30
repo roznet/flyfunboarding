@@ -1,11 +1,21 @@
 name: iOS build
 
-# Compiles the app and its unit tests, on a push to any branch that touches app/. It runs
-# no tests. Agents without Xcode use it as their compile check.
+# Compiles the app and its tests, on a push to a cloud agent's branch (claude/**) that
+# touches app/. Cloud agents have no Xcode, so this is their compile check. It runs no test:
+# the unit tests run on the Mac before a merge (land-pr) and a release (release-ios), and
+# nightly on main (ios-nightly.yml).
+#
+# Why (2026-12-30): most of the wait was GitHub having no macOS runner. Of 80 iOS jobs in
+# this repo and flyfun-weather over 23-30 Dec, 27 never got one and were dropped after
+# 15 minutes. Here the build took 2 to 3 minutes and the tests 6 to 11 (mostly booting the
+# simulator), and the workflow ran on every push to every branch, main and the Mac's own
+# branches included, which test locally anyway.
 
 on:
   push:
-    paths: ['app/**', '.github/workflows/ios-build.yml']
+    branches: ['claude/**']
+    # app/appstore/ is App Store text, not built: a change there alone needs no Mac runner
+    paths: ['app/**', '!app/appstore/**', '.github/workflows/ios-build.yml']
 
 permissions:
   contents: read
@@ -17,17 +27,21 @@ concurrency:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode_26.2.app
       - name: Stand-ins for the files that aren't in git
         # Enough to compile. The build phases create secrets.json and airports.db.
+        # secrets.json is created now, not by the build phase: a synchronized folder lists its
+        # files before the build phases run, so one created then isn't copied
         run: |
-          mkdir -p app/flyfunboarding/python/timezones app/flyfunboardingTests/samples
+          mkdir -p app/flyfunboarding/python/timezones
           touch app/flyfunboarding/python/timezones/combined-shapefile.{shp,shx,dbf}
-          echo '{}' > app/flyfunboardingTests/samples/test_signature.json
+          cp app/flyfunboarding/secrets.sample.json app/flyfunboarding/secrets.json
       - name: Build the app and its tests
         run: >-
           xcodebuild build-for-testing -project app/flyfunboarding.xcodeproj -scheme flyfunboarding

@@ -29,13 +29,14 @@ import OSLog
 import SwiftUI
 
 
-class AirlineViewModel : ObservableObject {
-    @Published var airline : Airline
-    @Published var bgColor = Color(red: 189.0/255.0, green: 144.0/255.0, blue: 71.0/255.0)
-    @Published var labelColor = Color(red: 255.0/255.0, green: 255.0/255.0, blue: 255.0/255.0)
-    @Published var textColor = Color(red: 0.0/255.0, green: 0.0/255.0, blue: 0.0/255.0)
-    @Published var customLabelEnabled : Bool = false
-    @Published var customLabel : String = "Boarding Group"
+@Observable
+final class AirlineViewModel {
+    var airline : Airline
+    var bgColor = Color(red: 189.0/255.0, green: 144.0/255.0, blue: 71.0/255.0)
+    var labelColor = Color(red: 255.0/255.0, green: 255.0/255.0, blue: 255.0/255.0)
+    var textColor = Color(red: 0.0/255.0, green: 0.0/255.0, blue: 0.0/255.0)
+    var customLabelEnabled : Bool = false
+    var customLabel : String = "Boarding Group"
 
     var airlineName : String {
         get { return self.airline.airlineName }
@@ -69,62 +70,47 @@ class AirlineViewModel : ObservableObject {
    
     init(airline : Airline) {
         self.airline = airline
-        self.retrieveSettings()
     }
     
+    /// The signed in airline, as saved on the device: `load` gets it from the server
     init() {
         airline = Settings.shared.currentAirline ?? Airline()
-        RemoteService.shared.retrieveCurrentAirline() {
-            airline in
-            if let airline = airline, let airlineIdentifier = airline.airlineIdentifier {
-                Logger.net.info("Retrieved airline \(airlineIdentifier)")
-                DispatchQueue.main.async {
-                    self.airline = airline
-                    RemoteService.shared.retrieveAndCheckCurrentAirlineKeys()
-                    self.retrieveSettings()
-                }
-            }else{
-                // Could just be offline. If the session is over, RemoteService signs out.
-                Logger.net.error("Failed to retrieved current Airline")
-            }
-        }
     }
     
-    func retrieveSettings() {
-        RemoteService.shared.retrieveAirlineSettings() {
-            settings in
-            if let settings = settings {
-                DispatchQueue.main.async {
-                    self.settings = settings
-                    Settings.shared.currentAirlineSettings = settings
-                }
-            }
+    func load(remote : RemoteService) {
+        guard Settings.shared.currentAirline != nil else { return }
+        ErrorReporter.run {
+            // If the session is over, RemoteService signs out
+            let airline = try await remote.retrieveCurrentAirline()
+            Logger.net.info("Retrieved airline \(airline.airlineIdentifier ?? "")")
+            self.airline = airline
+            self.retrieveSettings(remote: remote)
+            try await remote.retrieveAndCheckCurrentAirlineKeys()
+        }
+    }
+    func retrieveSettings(remote : RemoteService) {
+        ErrorReporter.run {
+            let settings = try await remote.retrieveAirlineSettings()
+            self.settings = settings
+            Settings.shared.currentAirlineSettings = settings
         }
     }
    
-    func settingsChanged() {
+    func settingsChanged(remote : RemoteService) {
         Logger.ui.info("Settings changed")
         let settings = self.settings
         
-        RemoteService.shared.updateAirlineSettings(settings: settings) {
-            got in
-            if let got = got {
-                Settings.shared.currentAirlineSettings = got
-                Logger.net.info("Updated settings \(got)")
-            }else{
-                Logger.net.error("Failed to update settings")
-            }
+        ErrorReporter.run {
+            let got = try await remote.updateAirlineSettings(settings: settings)
+            Settings.shared.currentAirlineSettings = got
+            Logger.net.info("Updated settings \(got)")
         }
     }
     
-    func updateAirline(){
-        RemoteService.shared.renameCurrentAirline(name: self.airline.airlineName) {
-            found in
-            if let found = found {
-                DispatchQueue.main.async {
-                    self.airline = found
-                }
-            }
+    func updateAirline(remote : RemoteService){
+        let name = self.airline.airlineName
+        ErrorReporter.run {
+            self.airline = try await remote.renameCurrentAirline(name: name)
         }
     }
     
