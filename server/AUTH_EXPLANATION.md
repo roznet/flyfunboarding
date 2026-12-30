@@ -29,13 +29,16 @@ optionally `airline_name`): a 60-second, single-use ticket that FlyFun issued to
 user for `boarding`. The server redeems it at `FLYFUN_URL` over https, learns the FlyFun user
 id, and returns that user's airline and an `ffb_` token, as above. It never sees a FlyFun
 session, `JWT_SECRET` or the shared database password. `POST /airline/{id}/link` with a ticket
-and the airline's `ffb_` token links an existing airline to a FlyFun account.
+and an `ffb_` token of the last 10 minutes links an existing airline to a FlyFun account: its
+owner just signed in with Apple. `POST /airline/unlink` with a new Apple identity token takes
+it back and ends all its tokens.
 
 For an airline linked to a FlyFun user, every request also needs: an `ffb_` token under 90
 days old (`LINKED_TOKEN_DAYS`, counted from the link for older tokens), and the FlyFun user
-still there, approved, and not logged out everywhere since the token was issued (read from
-FlyFun's `users`, three columns, `FLYFUN_DB_*`). Airlines of deleted FlyFun users are deleted
-at startup and daily. Rules and choices: `designs/server-architecture.md`, "FlyFun sign-in".
+still there, approved, and not logged out everywhere since the token was issued. The server
+asks FlyFun over https once an hour, for all its users, and keeps the answers. The airline of a
+deleted FlyFun user is deleted once FlyFun has said so twice, 20 hours apart. Rules and
+choices: `designs/server-architecture.md`, "FlyFun sign-in".
 
 ## Legacy: Apple id as Bearer token
 

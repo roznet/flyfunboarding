@@ -56,8 +56,8 @@ test). The review bot only reads code.
 ## Things that bite
 
 - **A break-in here must not help anyone into another FlyFun app** (they hold passport data).
-  Boarding never has `JWT_SECRET` or another app's key, the shared database's password (or
-  more than the columns #22 names), a FlyFun login (session JWT or cookie, not even in a log),
+  Boarding never has `JWT_SECRET` or another app's key, the shared database's password or any
+  access to FlyFun's tables, a FlyFun login (session JWT or cookie, not even in a log),
   or anything about a passenger beyond a name. Breaking this is a Critical finding. How the
   server keeps to it: `designs/server-architecture.md`, "Security".
 - **App and server are released separately, and old app versions stay in use.** The server

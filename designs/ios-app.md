@@ -104,6 +104,9 @@ ever gets 60-second tickets (`server-architecture.md`, "FlyFun sign-in").
   never dropped before the link worked. No token (3.0) or a refused one: `oldAirlineNeedsApple`,
   the screen offers Sign in with Apple (today's `airline/create`, then `linkCurrentAirline`)
   or "Start fresh". 409: `oldAirlineLinkedElsewhere`, same two choices.
+- **Connecting takes Apple once**: the server links only with a token of the last 10 minutes, so
+  with the device's own it answers 403 (`needsApple`) and the screen asks for Sign in with Apple.
+  An Apple FlyFun account never gets there: the server finds its airline by the Apple id.
 - **A 401 or 404 on `link` is ambiguous**: 401 is a bad ticket or a bad token, 404 is
   FLYFUN_SIGNIN off or the airline gone. `link` doesn't expire the session on it; it asks the
   airline itself (`GET airline/{id}` with that token) and forgets the token only if that is
@@ -119,7 +122,10 @@ ever gets 60-second tickets (`server-architecture.md`, "FlyFun sign-in").
   `notAvailable`, and the sign in screen falls back to Sign in with Apple alone, as in 3.1. So
   the app works against today's production server.
 - **Already signed in from 3.1** (an Apple airline with a valid token): nothing forces FlyFun;
-  the account screen offers to connect (`linkCurrentAirline`). `Settings.flyfunLinkedAirline`
+  the account screen offers to connect (`linkCurrentAirline`), with the same Apple step
+  (`AppleConfirmView`). Once connected, an airline with an Apple id can be disconnected there
+  (`airline/unlink`): every other device signs in again. Both refuse another Apple id than the
+  airline's before sending anything. `Settings.flyfunLinkedAirline`
   remembers which airline is known linked on this device (`AccountModel.isLinkedToFlyFun`).
 - **The airline's session ended** (90 days, FlyFun logout-all) while FlyFun is still signed in:
   the sign in screen gets a new ticket and signs in once, without asking. Only when the device

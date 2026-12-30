@@ -79,12 +79,16 @@ POST airline/flyfun
   "airline_name": "My Airline" }              // optional, as above
 -> airline fields + "token": "ffb_..."        // apple_identifier is "" for an airline made here
 
-POST airline/{airlineIdentifier}/link         // Bearer: the airline's ffb_ token (not the Apple id)
+POST airline/{airlineIdentifier}/link         // Bearer: an ffb_ token under 10 minutes old
 { "ticket": "<a new FlyFun ticket>" }
 -> airline fields                              // the current token keeps working
+
+POST airline/unlink                            // no Bearer: the Apple id says which airline
+{ "identity_token": "...", "nonce": "..." }    // as airline/create
+-> airline fields + "token": "ffb_..."         // every earlier token of the airline has ended
 ```
 
-Status codes: 401 bad, expired, reused or other-app ticket; 409 airline or account linked elsewhere (link); 429 too many tries; 503 FlyFun unreachable or refusing for its own reasons. App side: get the ticket through the FlyFun session, but send it, and every call to this server, through a `URLSession` that is **not** flyfun-common's `RollingBearerSession` (it adds the FlyFun Bearer to every host). A linked airline's tokens end after 90 days, or when the FlyFun user is deleted, suspended or logs out everywhere: on 401, ask FlyFun for a new ticket and sign in again.
+Status codes: 401 bad, expired, reused or other-app ticket; 403 the token is older: sign in with Apple (`airline/create`), then link with the new one (link); 404 no linked airline for this Apple id (unlink); 409 airline or account linked elsewhere (link); 429 too many tries; 503 FlyFun unreachable or refusing for its own reasons. App side: get the ticket through the FlyFun session, but send it, and every call to this server, through a `URLSession` that is **not** flyfun-common's `RollingBearerSession` (it adds the FlyFun Bearer to every host). A linked airline's tokens end after 90 days, or within an hour of the FlyFun user being deleted, suspended or logged out everywhere: on 401, ask FlyFun for a new ticket and sign in again.
 
 **Legacy** (app versions up to 3.0): the token is the `apple_identifier` itself, also sent alone to `airline/create`. It stops working for an airline at its first verified sign-in, and for all after `LEGACY_AUTH_UNTIL`. See `server/AUTH_EXPLANATION.md`.
 
@@ -94,7 +98,8 @@ Status codes: 401 bad, expired, reused or other-app ticket; 409 airline or accou
 |----------|------|-------------|
 | `POST airline/create` | **None** (identity token in the body) | `requireAirline: false` — no Authorization header |
 | `POST airline/flyfun` | **None** (FlyFun ticket in the body) | No Authorization header, and never the FlyFun one |
-| `POST airline/{id}/link` | Bearer `ffb_` + ticket in the body | |
+| `POST airline/{id}/link` | Bearer `ffb_`, recent, + ticket in the body | |
+| `POST airline/unlink` | **None** (identity token in the body) | No Authorization header |
 | `GET airline/{id}` | Bearer | Sends `airline.authorizationBearer` |
 | All `aircraft/*`, `passenger/*`, `flight/*`, `ticket/*` | Bearer | Sends `airline.authorizationBearer` |
 | `GET boardingpass/{ticket_id}` (public) | **None** | N/A (opened in browser) |
