@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent / "app" / "flyfunboarding"
 PRODUCTION_URL = "https://boarding.flyfun.aero"
-MIN_AIRPORTS = 40_000  # 46134 in the 2023-09 database
+MIN_AIRPORTS = 8_000  # 8877 in the 2026-09 nav.db
 # The timezone boundaries: about 105 MB, 34 kB and 3.4 kB. CI builds with empty stand-ins.
 SHAPEFILE_MIN_BYTES = {"shp": 50_000_000, "dbf": 10_000, "shx": 1_000}
 
@@ -42,6 +42,10 @@ def check_airports(path: Path) -> str:
         raise ValueError("empty: the build phase created it. Copy the real one, or run make in app/flyfunboarding/python")
     db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
     try:
+        columns = {row[1] for row in db.execute("PRAGMA table_info(airports)")}
+        if "icao_code" not in columns:
+            raise ValueError("no icao_code column, rzflight finds no airport in it: "
+                             "run make -B airports.db in app/flyfunboarding/python")
         count = db.execute("SELECT COUNT(*) FROM airports").fetchone()[0]
     finally:
         db.close()
