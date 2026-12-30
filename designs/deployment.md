@@ -115,6 +115,8 @@ Off by default (`FLYFUN_SIGNIN=false`), so the server can be deployed first. To 
 2. `server/.env`: `FLYFUN_SIGNIN=true`. Then `docker compose up -d`. There is no new secret and **no MySQL grant**: boarding asks weather over https, and has no access to FlyFun's database.
 3. Check: the log has no "FlyFun sign-in is misconfigured" (an http `FLYFUN_URL`) and no "FlyFun users not read"; a sign-in from the app works.
 
+"FlyFun says N of M linked users are deleted" is logged every hour, from 20 hours before their airlines and keys are deleted for good. If N looks wrong, stop it with `FLYFUN_SIGNIN=false` and `docker compose up -d`, then look at weather's `app_user_handles` and `users`.
+
 If "FlyFun users not read" goes on in the log (every hour), linked airlines work for a week on the last answer, then get 503.
 
 A database that already has `AirlineUsers` from before the columns `handle`, `state`, `valid_after`, `checked` and `deleted_since` (a development one; production never had it) needs `DROP TABLE AirlineUsers;` once.

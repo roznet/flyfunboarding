@@ -295,6 +295,15 @@ async def refresh(db: AsyncSession, now: float | None = None) -> int:
     if not links:
         return 0
     states = await flyfun_users.user_states([row.handle for row in links])
+    waiting = sum(states[row.handle].state == flyfun_users.DELETED for row in links)
+    if waiting:
+        # Time to look before the keys are gone (designs/deployment.md)
+        logger.warning(
+            "FlyFun says %d of %d linked users are deleted: their airlines go after %d hours",
+            waiting,
+            len(links),
+            CONFIRM_AFTER_S // HOUR,
+        )
     gone = 0
     for row in links:
         gone += await _keep_answer(row, states[row.handle], now, db)
