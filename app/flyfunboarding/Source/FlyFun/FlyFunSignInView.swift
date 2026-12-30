@@ -20,7 +20,6 @@ struct FlyFunSignInView: View {
 
     let onSignedIn : @MainActor () async -> Void
 
-    @State private var nonce : AppleSignInNonce? = nil
     @State private var email : String = ""
     @State private var code : String = ""
     @State private var codeSent : Bool = false
@@ -36,35 +35,20 @@ struct FlyFunSignInView: View {
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
 
-            SignInWithAppleButton(.signIn, onRequest: { request in
-                let nonce = try? AppleSignInNonce.generate()
-                self.nonce = nonce
-                request.requestedScopes = [.fullName, .email]
-                request.nonce = nonce?.hashed
-            }, onCompletion: { result in
-                switch result {
-                case .success(let authorization):
-                    guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
-                          let nonce = self.nonce
-                    else {
-                        Logger.app.error("No credential or nonce for FlyFun's Sign in with Apple")
-                        self.errors.report(FlyFunSignInError.signInRefused)
-                        return
-                    }
-                    self.run { try await self.flyfun.signIn(apple: credential, nonce: nonce) }
-                case .failure(let error):
-                    if (error as? ASAuthorizationError)?.code != .canceled {
-                        Logger.app.error("Sign in with Apple for FlyFun failed \(error)")
-                        self.errors.report(error)
-                    }
-                }
-            })
-            .signInWithAppleButtonStyle(colorScheme == .dark ? .whiteOutline : .black)
-            .frame(maxWidth: 280, minHeight: 44, maxHeight: 44)
+            Button {
+                self.run { try await self.flyfun.signIn(with: .apple) }
+            } label: {
+                Label(String(localized: "Sign in with Apple"), systemImage: "apple.logo")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(colorScheme == .dark ? .black : .white)
+                    .frame(maxWidth: 280, minHeight: 44)
+                    .background(colorScheme == .dark ? .white : .black, in: RoundedRectangle(cornerRadius: 6))
+            }
+            .buttonStyle(.plain)
             .accessibilityIdentifier("FlyFunAppleSignIn")
 
             Button {
-                self.run { try await self.flyfun.signInWithGoogle() }
+                self.run { try await self.flyfun.signIn(with: .google) }
             } label: {
                 Text(String(localized: "Continue with Google")).frame(maxWidth: 280, minHeight: 32)
             }

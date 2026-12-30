@@ -90,8 +90,7 @@ ever gets 60-second tickets (`server-architecture.md`, "FlyFun sign-in").
 - **`FlyFunAccount`** (`@Observable`, in the environment): a session on the **weather** server
   (`Secrets.flyfunWeatherUrl`, default `https://weather.flyfun.aero`), the one FlyFun Weather
   and Forms use, in `KeychainBearerTokenStore` (service `net.ro-z.flyfunboarding.flyfun`, this
-  device only). Apple (native, through weather's `/auth/apple/token`: weather's
-  `APPLE_APP_IDS` must list `net.ro-z.flyfunboarding`), Google (web, back through the
+  device only). Apple and Google (both on weather's web sign-in, back through the
   `flyfunboarding://` scheme in `Info.plist`, allowed by flyfun-common from 0.6.22) and the
   email code. Its `RollingBearerSession` is used for weather URLs only: tickets now, flight
   import later. A 401 from weather clears the FlyFun token only; the airline's session goes
@@ -111,8 +110,8 @@ ever gets 60-second tickets (`server-architecture.md`, "FlyFun sign-in").
   refused too (`oldTokenRefused`), otherwise `ticketRefused` or `notAvailable` and nothing
   changes.
 - **Sign in with Apple stays one tap away** on the FlyFun step ("Sign in with Apple
-  instead"): FlyFun sign-in itself can fail before weather lists this app
-  (`APPLE_APP_IDS`, the callback scheme), and that must not lock anyone out.
+  instead"): FlyFun sign-in itself can fail before weather accepts this app's
+  callback scheme, and that must not lock anyone out.
 - `RemoteService.ownSession()` keeps no cookies: the FlyFun cookie's domain covers this server.
 - The app's own Apple nonce is `BoardingAppleNonce`: FlyFunCommon has an `AppleSignInNonce`,
   and `FlyFunCommon.X` can't name it (the module has an enum `FlyFunCommon`).

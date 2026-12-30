@@ -61,14 +61,14 @@ final class FlyFunAccount {
 
     // MARK: - Sign in
 
-    /// Google, through weather's web sign-in, back to the app with `flyfunboarding://`
-    func signInWithGoogle() async throws {
-        self.adopt(token: try await self.auth.signIn(provider: "google"))
+    enum WebProvider : String {
+        case apple, google
     }
 
-    /// Sign in with Apple in the app. `nonce` is the one whose hash went in the request.
-    func signIn(apple credential : ASAuthorizationAppleIDCredential, nonce : AppleSignInNonce) async throws {
-        self.adopt(token: try await self.auth.exchangeAppleCredential(credential, nonce: nonce))
+    /// Through weather's web sign-in, back to the app with `flyfunboarding://`. Apple too: the
+    /// app's own Sign in with Apple is for the boarding server only (`RemoteService.signIn`).
+    func signIn(with provider : WebProvider) async throws {
+        self.adopt(token: try await self.auth.signIn(provider: provider.rawValue))
     }
 
     func requestEmailCode(email : String) async throws {
