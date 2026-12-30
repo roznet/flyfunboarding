@@ -921,16 +921,6 @@
         }
       }
     },
-    "Start from": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Partir de"
-          }
-        }
-      }
-    },
     "Text Color": {
       "localizations": {
         "fr": {

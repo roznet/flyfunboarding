@@ -64,7 +64,7 @@ struct FlightEditView: View {
             ScrollView {
                 VStack {
                     if self.flightModel.mode == .create {
-                        self.startFromMenu
+                        self.importMenu
                     }
                     if let summary = self.flightModel.importSummary {
                         Text(summary)
@@ -196,7 +196,7 @@ struct FlightEditView: View {
     }
     /// Where a new flight can start from (#24). Each source gives a `FlightDraft`, which only
     /// `FlightViewModel.apply` writes into the form; by hand is the form itself.
-    private var startFromMenu : some View {
+    private var importMenu : some View {
         Menu {
             Button(action: { self.isPickingWeatherFlight = true }) {
                 Label("FlyFun Weather", systemImage: "cloud.sun")
@@ -213,9 +213,10 @@ struct FlightEditView: View {
                 Text("Sign in with FlyFun in Settings to import from Weather")
             }
         } label: {
-            Label("Start from", systemImage: "square.and.arrow.down")
+            Label("Import", systemImage: "square.and.arrow.down")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .buttonStyle(.borderedProminent)
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     /// The clipboard is read only here, when the user asked for it
