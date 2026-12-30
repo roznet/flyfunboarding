@@ -78,10 +78,15 @@ struct FlightEditView: View {
                     AircraftField(aircraft: $flightModel.aircraft)
                         .disabled(self.flightModel.mode == .edit)
                     // the departure as an instant, entered in the origin's zone by default (#24)
-                    FlightDateTimeField(end: .departure,
-                                        instant: $flightModel.scheduledDepartureDate,
-                                        preferredTimeZoneId: originZoneId,
-                                        timeZoneIds: [originZoneId, destinationZoneId].compactMap { $0 })
+                    VStack(alignment: .trailing) {
+                        FlightDateTimeField(end: .departure,
+                                            instant: $flightModel.scheduledDepartureDate,
+                                            preferredTimeZoneId: originZoneId,
+                                            timeZoneIds: [originZoneId, destinationZoneId].compactMap { $0 })
+                    }
+                    .labeledContentStyle(UnsqueezedLabeledContentStyle())
+                    // the field adopts a zone once: a new origin (import, swap) starts it again
+                    .id(originZoneId)
                     if self.flightModel.mode == .create {
                         HStack {
                             VStack {
@@ -276,6 +281,17 @@ struct FlightEditView: View {
             self.changes.flightsChanged()
             self.changes.ticketsChanged()
             self.dismiss()
+        }
+    }
+}
+
+/// `FlightDateTimeField` is made for a `Form`: in a plain stack its hour menu wraps
+private struct UnsqueezedLabeledContentStyle : LabeledContentStyle {
+    func makeBody(configuration : Configuration) -> some View {
+        HStack {
+            configuration.label
+            Spacer()
+            configuration.content.fixedSize()
         }
     }
 }
