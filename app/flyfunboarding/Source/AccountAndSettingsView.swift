@@ -188,6 +188,7 @@ struct AccountAndSettingsView: View {
                 Text(String(localized: "Sign in with your FlyFun account to connect your airline to it."))
                     .multilineTextAlignment(.center)
                 FlyFunSignInView {
+                    self.flyfunDeleted = false
                     if !self.account.isLinkedToFlyFun {
                         self.connect()
                     }

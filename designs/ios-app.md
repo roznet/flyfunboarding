@@ -148,7 +148,9 @@ ever gets 60-second tickets (`server-architecture.md`, "FlyFun sign-in").
   connection made or seen on this device (the server doesn't say), hence "unless you connected
   it on another device". What goes: Weather's data (its reports to other pilots stay, without the
   name) and Forms' usage records; Forms' people and documents are never on its server, so the
-  text says they stay. The confirmation must follow `_on_delete_user` in flyfun-weather.
+  text says they stay. The confirmation must follow
+  `_on_delete_user` in flyfun-weather (`src/weatherbrief/api/app.py`, read at `d397c49c`) and what
+  flyfun-forms keeps (its `PRIVACY.md`, at `8ed97dd`).
 - A FlyFun airline has `""` as Apple id: `AccountModel.validateCredential` doesn't ask Apple
   about it, and `Settings.signedIn` compares the airline identifier too before keeping the
   public key.
