@@ -32,7 +32,9 @@ import Observation
 
 /// One-time value that ties an Apple identity token to this sign-in: Apple gets the hash
 /// (and signs it in the token), our server gets the raw value and compares.
-struct AppleSignInNonce {
+/// Not FlyFunCommon's `AppleSignInNonce`: this one is for the boarding server's own
+/// `airline/create` (hex raw value, as since 3.1).
+struct BoardingAppleNonce {
     let raw : String
     
     /// What to set as `ASAuthorizationAppleIDRequest.nonce`

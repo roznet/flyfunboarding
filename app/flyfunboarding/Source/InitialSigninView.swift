@@ -39,7 +39,7 @@ struct InitialSigninView: View {
     @Environment(ErrorReporter.self) private var errors
     @Environment(\.remoteService) private var remote
     @State private var airlineName : String = ""
-    @State private var nonce = AppleSignInNonce()
+    @State private var nonce = BoardingAppleNonce()
     @State private var signInFailed : Bool = false
 
     enum Step : Equatable {
@@ -78,7 +78,7 @@ struct InitialSigninView: View {
                 case .oldAirlineNeedsApple:
                     oldAirlineStep(String(localized: "We couldn't find the flights of this phone in your FlyFun account. Sign in with Apple to find your old flights, or start fresh with an empty airline."))
                 case .oldAirlineLinkedElsewhere:
-                    oldAirlineStep(String(localized: "The airline of this phone is connected to another FlyFun account. Sign in with Apple to keep using it here, or start fresh with an empty airline in this FlyFun account."))
+                    oldAirlineStep(String(localized: "The airline of this phone is connected to another FlyFun account, or this FlyFun account already has another airline with data. Sign in with Apple to keep using this phone's airline, or start fresh with the airline of this FlyFun account."))
                 case .appleOnly:
                     appleOnlyStep
                 }
@@ -126,6 +126,11 @@ struct InitialSigninView: View {
                 await self.signInToAirline()
             }
         }
+        // FlyFun may not take this app yet (weather's settings), or not this user
+        Button(String(localized: "Sign in with Apple instead")) {
+            self.step = .appleOnly
+        }
+        .font(.footnote)
     }
 
     private func oldAirlineStep(_ explanation : String) -> some View {
@@ -159,6 +164,10 @@ struct InitialSigninView: View {
                 Text(String(localized: "Sign in failed, please try again"))
                     .foregroundColor(.red)
             }
+            Button(String(localized: "Sign in with FlyFun instead")) {
+                self.step = .flyfun
+            }
+            .font(.footnote)
         }
     }
 
@@ -251,7 +260,7 @@ struct InitialSigninView: View {
     func signInButton(_ style: SignInWithAppleButton.Style) -> some View {
         SignInWithAppleButton(
             onRequest: { request in
-                self.nonce = AppleSignInNonce()
+                self.nonce = BoardingAppleNonce()
                 request.requestedScopes = [.fullName]
                 request.nonce = self.nonce.hashed
             },

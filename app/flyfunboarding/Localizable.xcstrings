@@ -361,6 +361,16 @@
         }
       }
     },
+    "FlyFun sign-in was refused. Nothing changed, please try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La connexion FlyFun a été refusée. Rien n'a changé, réessayez."
+          }
+        }
+      }
+    },
     "Gate": {
       "localizations": {
         "fr": {
@@ -621,6 +631,26 @@
         }
       }
     },
+    "Sign in with Apple instead": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se connecter avec Apple à la place"
+          }
+        }
+      }
+    },
+    "Sign in with FlyFun instead": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se connecter avec FlyFun à la place"
+          }
+        }
+      }
+    },
     "Sign in with the code": {
       "localizations": {
         "fr": {
@@ -701,12 +731,12 @@
         }
       }
     },
-    "The airline of this phone is connected to another FlyFun account. Sign in with Apple to keep using it here, or start fresh with an empty airline in this FlyFun account.": {
+    "The airline of this phone is connected to another FlyFun account, or this FlyFun account already has another airline with data. Sign in with Apple to keep using this phone's airline, or start fresh with the airline of this FlyFun account.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La compagnie de ce téléphone est reliée à un autre compte FlyFun. Connectez-vous avec Apple pour continuer à l'utiliser ici, ou repartez de zéro avec une compagnie vide dans ce compte FlyFun."
+            "value": "La compagnie de ce téléphone est reliée à un autre compte FlyFun, ou ce compte FlyFun a déjà une autre compagnie avec des données. Connectez-vous avec Apple pour garder la compagnie de ce téléphone, ou repartez avec la compagnie de ce compte FlyFun."
           }
         }
       }

@@ -20,7 +20,7 @@ struct FlyFunSignInView: View {
 
     let onSignedIn : @MainActor () async -> Void
 
-    @State private var nonce : FlyFunCommon.AppleSignInNonce? = nil
+    @State private var nonce : AppleSignInNonce? = nil
     @State private var email : String = ""
     @State private var code : String = ""
     @State private var codeSent : Bool = false
@@ -37,7 +37,7 @@ struct FlyFunSignInView: View {
                 .multilineTextAlignment(.center)
 
             SignInWithAppleButton(.signIn, onRequest: { request in
-                let nonce = try? FlyFunCommon.AppleSignInNonce.generate()
+                let nonce = try? AppleSignInNonce.generate()
                 self.nonce = nonce
                 request.requestedScopes = [.fullName, .email]
                 request.nonce = nonce?.hashed

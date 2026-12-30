@@ -66,7 +66,7 @@ final class FlyFunAccount {
     }
 
     /// Sign in with Apple in the app. `nonce` is the one whose hash went in the request.
-    func signIn(apple credential : ASAuthorizationAppleIDCredential, nonce : FlyFunCommon.AppleSignInNonce) async throws {
+    func signIn(apple credential : ASAuthorizationAppleIDCredential, nonce : AppleSignInNonce) async throws {
         self.adopt(token: try await self.auth.exchangeAppleCredential(credential, nonce: nonce))
     }
 

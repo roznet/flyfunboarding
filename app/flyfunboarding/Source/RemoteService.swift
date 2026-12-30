@@ -106,11 +106,22 @@ final class RemoteService {
 
     init(baseUrl : URL = Secrets.shared.flyfunApiUrl,
          store : RemoteSessionStore = AccountModel(),
-         session : URLSession = URLSession(configuration: .default)) {
+         session : URLSession = RemoteService.ownSession()) {
         self.baseUrl = baseUrl
         self.store = store
         self.session = session
         Logger.net.info("Connected to \(baseUrl)")
+    }
+
+    /// No cookies at all: the FlyFun cookie's domain (`.flyfun.aero`) covers this server too,
+    /// and `URLSession.shared`, which flyfun-common's sign-in uses, shares the cookie storage
+    /// of a default session
+    static func ownSession() -> URLSession {
+        let configuration = URLSessionConfiguration.default
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        return URLSession(configuration: configuration)
     }
 
     static let decoder : JSONDecoder = {
@@ -175,7 +186,8 @@ final class RemoteService {
     }
 
     /// Sends the request, and returns the body of a 200 response
-    private func send(_ request : URLRequest) async throws -> Data {
+    /// `expiresSession: false` for `link`, whose 401 may be about the ticket, not the token
+    private func send(_ request : URLRequest, expiresSession : Bool = true) async throws -> Data {
         let point = request.url?.path.shortenedPoint ?? ""
         let data : Data
         let response : URLResponse
@@ -192,7 +204,7 @@ final class RemoteService {
             // the message is the server's error text: no data from the request
             let message = String(data: data.prefix(200), encoding: .utf8) ?? ""
             Logger.net.error("\(request.httpMethod ?? "") \(point) failed with status \(httpResponse.statusCode) \(message)")
-            if Self.isSessionExpired(status: httpResponse.statusCode,
+            if expiresSession && Self.isSessionExpired(status: httpResponse.statusCode,
                                      request: request,
                                      bearer: self.store.authorizationBearer,
                                      airlineIdentifier: self.store.airlineIdentifier) {
@@ -241,7 +253,7 @@ final class RemoteService {
     /// Create the airline of the Apple user, or get it back if it already exists, and start
     /// the session.
     @discardableResult
-    func signIn(identityToken: String, nonce: AppleSignInNonce, airlineName: String?) async throws -> Airline {
+    func signIn(identityToken: String, nonce: BoardingAppleNonce, airlineName: String?) async throws -> Airline {
         let signIn = Airline.SignIn(identityToken: identityToken, nonce: nonce.raw, airlineName: airlineName)
         let session : Airline.Session = try await self.post("airline/create", signIn, authorized: false)
         guard session.airline.validAirline
@@ -278,13 +290,33 @@ final class RemoteService {
         let request = try self.request(point: "airline/\(airlineIdentifier)/link", method: "POST",
                                        body: Airline.Link(ticket: ticket), bearer: "Bearer \(token)")
         do {
-            let airline : Airline = try self.decode(try await self.send(request), point: "airline/link")
+            let airline : Airline = try self.decode(try await self.send(request, expiresSession: false), point: "airline/link")
             self.store.linkedToFlyFun(airlineIdentifier: airlineIdentifier)
             return airline
+        } catch RemoteError.server(status: 401) {
+            // a refused ticket is a 401 too: only forget the token once the airline refuses it
+            if try await self.tokenWorks(airlineIdentifier: airlineIdentifier, token: token) {
+                throw FlyFunSignInError.ticketRefused
+            }
+            if self.store.authorizationBearer == "Bearer \(token)" {
+                self.store.sessionExpired()
+            }
+            throw FlyFunSignInError.oldTokenRefused
         } catch RemoteError.server(status: 409) {
             throw FlyFunSignInError.linkedElsewhere
         } catch RemoteError.server(status: 404) {
             throw FlyFunSignInError.notAvailable
+        }
+    }
+
+    /// Whether the airline accepts this token (GET of the airline, nothing changed)
+    private func tokenWorks(airlineIdentifier : String, token : String) async throws -> Bool {
+        let request = try self.request(point: "airline/\(airlineIdentifier)", method: "GET", bearer: "Bearer \(token)")
+        do {
+            _ = try await self.send(request, expiresSession: false)
+            return true
+        } catch RemoteError.server(status: 401), RemoteError.server(status: 404) {
+            return false
         }
     }
 

@@ -103,6 +103,16 @@ ever gets 60-second tickets (`server-architecture.md`, "FlyFun sign-in").
   only replaced once the link worked. No token (3.0) or a refused one: `oldAirlineNeedsApple`,
   the screen offers Sign in with Apple (today's `airline/create`, then `linkCurrentAirline`)
   or "Start fresh". 409: `oldAirlineLinkedElsewhere`, same two choices.
+- **A 401 on `link` is ambiguous**: the server answers 401 to a bad ticket as well as to a bad
+  token. `link` doesn't expire the session on it; it asks the airline itself (`GET
+  airline/{id}` with that token) and forgets the token only if that is refused too
+  (`oldTokenRefused`), otherwise `ticketRefused` and nothing changes.
+- **Sign in with Apple stays one tap away** on the FlyFun step ("Sign in with Apple
+  instead"): FlyFun sign-in itself can fail before weather lists this app
+  (`APPLE_APP_IDS`, the callback scheme), and that must not lock anyone out.
+- `RemoteService.ownSession()` keeps no cookies: the FlyFun cookie's domain covers this server.
+- The app's own Apple nonce is `BoardingAppleNonce`: FlyFunCommon has an `AppleSignInNonce`,
+  and `FlyFunCommon.X` can't name it (the module has an enum `FlyFunCommon`).
 - **Server or weather without FlyFun sign-in** (404 on `airline/flyfun` or on the ticket):
   `notAvailable`, and the sign in screen falls back to Sign in with Apple alone, as in 3.1. So
   the app works against today's production server.
