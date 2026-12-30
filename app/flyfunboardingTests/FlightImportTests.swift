@@ -124,11 +124,24 @@ final class FlightDraftTests: XCTestCase {
         XCTAssertEqual(draft.provenance, .clipboard)
     }
 
-    func testAPlanWithoutADateKeepsTheFormsTime() throws {
-        let draft = try XCTUnwrap(FlightDraft(flightPlan: Self.planWithoutDate,
-                                              keepingTimeOf: date("2026-12-30T12:00:00Z")))
-        XCTAssertEqual(draft.origin, "EGTF")
-        XCTAssertNil(draft.departure)
+    func testAPlanWithoutADateIsTheNextTimeInUTC() throws {
+        // -EGTF0800 without DOF/: today implied, so the next 08:00Z
+        let later = try XCTUnwrap(FlightDraft(flightPlan: Self.planWithoutDate,
+                                              keepingTimeOf: date("2026-12-30T12:00:00Z"),
+                                              now: date("2026-12-30T06:00:00Z")))
+        XCTAssertEqual(later.origin, "EGTF")
+        XCTAssertEqual(later.departure, date("2026-12-30T08:00:00Z"))
+        let tomorrow = try XCTUnwrap(FlightDraft(flightPlan: Self.planWithoutDate,
+                                                 keepingTimeOf: date("2026-12-30T12:00:00Z"),
+                                                 now: date("2026-12-30T09:00:00Z")))
+        XCTAssertEqual(tomorrow.departure, date("2026-12-31T08:00:00Z"))
+    }
+
+    func testRegistrationFromREGWhenFieldSevenIsACallsign() throws {
+        let plan = Self.planWithDate.replacingOccurrences(of: "FPL-GABCD", with: "FPL-FFB123")
+            .replacingOccurrences(of: "-DOF/270115)", with: "-DOF/270115 REG/GABCD)")
+        let draft = try XCTUnwrap(FlightDraft(flightPlan: plan, keepingTimeOf: Date()))
+        XCTAssertEqual(draft.registration, "GABCD")
     }
 
     func testNoPlanOnTheClipboard() {
@@ -157,7 +170,7 @@ final class FlightDraftTests: XCTestCase {
                                 registration: "gabcd", aircraftType: "SR22", provenance: .weather)
         XCTAssertEqual(draft.aircraft(from: fleet)?.aircraft_identifier, "known")
 
-        draft.registration = "g-wxyz"
+        draft.registration = "g-wx yz"
         let new = draft.aircraft(from: fleet)
         XCTAssertEqual(new?.registration, "G-WXYZ")
         XCTAssertEqual(new?.type, "SR22")
