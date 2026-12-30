@@ -122,6 +122,11 @@ or empty.
   the time zone of the airport it had before. An airport the lookup doesn't know keeps the zone
   it has: none if its code was changed (as before). A save in the first seconds after launch
   waits for the files to load. Nothing shows an unsaved flight's local times.
+- **`airports.db`** is the airports and runways of flyfun-apps' `data/nav.db`
+  (`python/airports.py`): Europe, North America and the Caribbean, about 8,900 airports.
+  rzflight reads the `icao_code` column and finds nothing, without an error, in a file that
+  lacks it; `scripts/check_app_resources.py` and `AirportLookupTests.testRealData` (skipped
+  without the real files, so in CI) catch that.
 - Nothing else opens `airports.db` or the shape file: no `FlyFunBoardingApp.db`, `worker`
   queue, `Airport.find` or `TimeZone.find` any more.
 

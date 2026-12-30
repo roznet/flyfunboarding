@@ -43,6 +43,30 @@ final class AirportLookupTests: XCTestCase {
         XCTAssertTrue(matching.isEmpty)
     }
 
+    /// The files the app ships: rzflight can read this `airports.db`, and the time zones match.
+    /// Skipped with CI's empty stand-ins.
+    func testRealData() async throws {
+        for (name, ext) in [("airports", "db"), ("combined-shapefile", "shp")] {
+            // CI's first build may not copy the empty airports.db at all
+            guard let url = Bundle.main.url(forResource: name, withExtension: ext),
+                  let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0
+            else { throw XCTSkip("no real \(name).\(ext) in this build") }
+        }
+        let lookup = AirportLookup.shared
+        let toussus = CLLocationCoordinate2D(latitude: 48.7489, longitude: 2.1107)
+        let nearest = await lookup.nearest(to: toussus)
+        XCTAssertEqual(nearest?.icao, "LFPN")
+        for search in ["EGTF", "Fairoaks"] {
+            let found = await lookup.matching(search, near: toussus)
+            XCTAssertTrue(found.contains { $0.icao == "EGTF" }, search)
+        }
+        for (icao, zone) in [("EGTF", "Europe/London"), ("LFPN", "Europe/Paris"),
+                             ("LSGS", "Europe/Zurich"), ("KSFO", "America/Los_Angeles")] {
+            let timeZone = await lookup.timeZone(icao: icao)
+            XCTAssertEqual(timeZone?.identifier, zone, icao)
+        }
+    }
+
     /// Changing an airport forgets its time zone, so a flight is never sent with the time
     /// zone of the airport it had before
     func testChangingAirportForgetsTimeZone() {

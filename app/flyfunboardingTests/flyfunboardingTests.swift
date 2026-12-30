@@ -119,9 +119,14 @@ final class serverContractTests: XCTestCase {
         
         // Flight
         let plan = Flight(destination: Flight.ICAO(icao: "LFAT"), origin: Flight.ICAO(icao: "EGTF"), gate: "1", flightNumber: "FF1", aircraft: aircraft, scheduledDepartureDate: Date(timeIntervalSince1970: 1_800_000_000))
-        guard let scheduled = await result("schedule flight", { try await remote.scheduleFlight(flight: plan) }) else { return }
+        // the time zones are filled in before sending, as FlightEditView does
+        var zoned = plan
+        zoned.origin.timezone = TimeZone(identifier: "Europe/London")
+        zoned.destination.timezone = TimeZone(identifier: "Europe/Paris")
+        guard let scheduled = await result("schedule flight", { try await remote.scheduleFlight(flight: zoned) }) else { return }
         XCTAssertEqual(scheduled.scheduledDepartureDate, plan.scheduledDepartureDate)
-        XCTAssertEqual(scheduled.origin.timezoneIdentifier, plan.origin.timezoneIdentifier)
+        XCTAssertEqual(scheduled.origin.timezoneIdentifier, "Europe/London")
+        XCTAssertEqual(scheduled.destination.timezoneIdentifier, "Europe/Paris")
         XCTAssertEqual(scheduled.aircraft.aircraft_identifier, aircraft.aircraft_identifier)
         let got3 = await result("flight list") { try await remote.retrieveFlightList() }
         XCTAssertEqual(got3?.first?.stats?.first?.count, 0)
@@ -168,7 +173,7 @@ final class serverContractTests: XCTestCase {
                 let (data, response) = try await URLSession.shared.data(from: url)
                 return (response as? HTTPURLResponse)?.statusCode == 200 ? String(data: data, encoding: .utf8) : nil
             } ?? nil
-            if let line = page?.components(separatedBy: "var qrData = ").dropFirst().first?.components(separatedBy: ";\n").first,
+            if let line = page?.components(separatedBy: "id=\"signature-data\">").dropFirst().first?.components(separatedBy: "</script>").first,
                let signature = try? JSONDecoder().decode(Ticket.Signature.self, from: Data(line.utf8)) {
                 let got8 = await result("verify ticket") { try await remote.verifyTicket(signature: signature) }
                 XCTAssertEqual(got8?.ticket_identifier, issued.ticket_identifier)
