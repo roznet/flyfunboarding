@@ -28,11 +28,16 @@
 import SwiftUI
 import Contacts
 import OSLog
+import UniformTypeIdentifiers
 
 struct PassengerListView: View {
     
     
     @State var showPicker = false
+    @State private var isPickingFile = false
+    /// The CSV read, shown before anything is added
+    @State private var importPreview : IdentifiedPreview? = nil
+    @State private var importError : String? = nil
     @Environment(\.remoteService) private var remote
     @State var passengerListViewModel = PassengerListViewModel(passengers: [])
     
@@ -50,6 +55,9 @@ struct PassengerListView: View {
                 .standardNavigationBarTitle("Passengers")
                 .toolbar {
                     ToolbarItemGroup(placement: .navigationBarTrailing) {
+                        Button(action: { self.isPickingFile = true }) {
+                            Label("Import", systemImage: "square.and.arrow.down")
+                        }
                         Button(action:add) {
                             Label("Add", systemImage: "plus.circle")
                                 .labelStyle(.titleAndIcon)
@@ -61,11 +69,47 @@ struct PassengerListView: View {
             .onAppear{
                 self.passengerListViewModel.retrievePassengers(remote: remote)
             }
+            // the people CSV that flyfun-forms exports: only first and last names are read
+            .fileImporter(isPresented: $isPickingFile,
+                          allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
+                self.read(file: result)
+            }
+            .sheet(item: $importPreview) { item in
+                PassengerImportView(preview: item.preview) { names in
+                    self.passengerListViewModel.importNames(names, remote: remote)
+                }
+            }
+            .alert("Import Failed", isPresented: Binding(get: { self.importError != nil },
+                                                         set: { if !$0 { self.importError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(verbatim: self.importError ?? "")
+            }
         }
     }
     
     func add() {
         self.showPicker = true
+    }
+
+    /// Reads the names, never the rest of the file, and shows what an import would do
+    private func read(file result : Result<URL, Error>) {
+        do {
+            let url = try result.get()
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let names = try PassengerCSV.names(from: try Data(contentsOf: url))
+            self.importPreview = IdentifiedPreview(preview: PassengerCSV.preview(
+                names, existingNames: self.passengerListViewModel.passengers.map { $0.formattedName }))
+        } catch {
+            self.importError = error.localizedDescription
+        }
+    }
+
+    /// `.sheet(item:)` wants an Identifiable; one preview at a time
+    private struct IdentifiedPreview : Identifiable {
+        let id = UUID()
+        let preview : PassengerCSV.Preview
     }
     
     func selectedContact(_ contact : CNContact) {
