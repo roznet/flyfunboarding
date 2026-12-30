@@ -321,6 +321,16 @@
         }
       }
     },
+    "Disconnect": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Détacher"
+          }
+        }
+      }
+    },
     "Display as": {
       "localizations": {
         "fr": {
@@ -781,12 +791,42 @@
         }
       }
     },
+    "Sign in with Apple again to confirm that this airline is yours.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectez-vous à nouveau avec Apple pour confirmer que cette compagnie est la vôtre."
+          }
+        }
+      }
+    },
     "Sign in with Apple instead": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Se connecter avec Apple à la place"
+          }
+        }
+      }
+    },
+    "Sign in with Apple to connect this phone's airline and its flights to your FlyFun account, or start fresh with an empty airline.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectez-vous avec Apple pour relier la compagnie de ce téléphone et ses vols à votre compte FlyFun, ou repartez de zéro avec une compagnie vide."
+          }
+        }
+      }
+    },
+    "Sign in with Apple to disconnect your airline from FlyFun. Every device using it will have to sign in again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectez-vous avec Apple pour détacher votre compagnie de FlyFun. Chaque appareil qui l'utilise devra se reconnecter."
           }
         }
       }
@@ -992,6 +1032,16 @@
         }
       }
     },
+    "This airline belongs to another Apple ID. Nothing changed.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette compagnie appartient à un autre identifiant Apple. Rien n'a changé."
+          }
+        }
+      }
+    },
     "This airline is already connected to another FlyFun account, or this FlyFun account already has another airline with data.": {
       "localizations": {
         "fr": {
@@ -1098,16 +1148,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Billet valable"
-          }
-        }
-      }
-    },
-    "We couldn't find the flights of this phone in your FlyFun account. Sign in with Apple to find your old flights, or start fresh with an empty airline.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nous n'avons pas trouvé les vols de ce téléphone dans votre compte FlyFun. Connectez-vous avec Apple pour retrouver vos anciens vols, ou repartez de zéro avec une compagnie vide."
           }
         }
       }

@@ -1,9 +1,7 @@
 """
 A fake FlyFun for the sign-in tests, following flyfun-common designs/app-ticket.md,
-"Contract" (POST /auth/app-ticket/redeem). Users are invented.
-
-FlyFun's users are rows of a `users` table in the test database, as in FlyFun's own MySQL,
-so the redeem answers and boarding's read of FlyFun users (services/flyfun_users.py) agree.
+"Contract" (POST /auth/app-ticket/redeem and /auth/app-ticket/users). Users are invented,
+in a `users` table of the test database.
 """
 
 import json
@@ -39,6 +37,10 @@ class FakeFlyFun:
         self.down = False  # connection refused
         self.body: object | None = None  # force a 200 body
         self.redeem_calls = 0
+        self.handles: dict[str, str] = {}  # handle -> user id
+        self.users_calls: list[list[str]] = []
+        self.users_answer: int | None = None  # force a status
+        self.users_body: object | None = None  # force a 200 body
 
     # --- Users, in the users table ---
 
@@ -71,6 +73,21 @@ class FakeFlyFun:
         async with self._conn() as conn:
             await conn.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
 
+    async def merge(self, absorbed, survivor):
+        """As weather's merge_users.py: the handles move, then the user goes."""
+        for handle, user_id in self.handles.items():
+            if user_id == absorbed:
+                self.handles[handle] = survivor
+        await self.delete_user(absorbed)
+
+    def handle(self, user_id) -> str:
+        for handle, known in self.handles.items():
+            if known == user_id:
+                return handle
+        handle = secrets.token_hex(32)
+        self.handles[handle] = user_id
+        return handle
+
     async def log_out_everywhere(self, user_id):
         """As flyfun-common bump_session_epoch: the start of the next whole second."""
         epoch = datetime.fromtimestamp(math.floor(time.time()) + 1, tz=UTC)
@@ -101,8 +118,10 @@ class FakeFlyFun:
         if self.down:
             raise httpx.ConnectError("refused", request=request)
         assert request.url.scheme == "https"
-        assert request.url.path == "/auth/app-ticket/redeem"
         assert "authorization" not in request.headers and "cookie" not in request.headers
+        if request.url.path == "/auth/app-ticket/users":
+            return await self.users(json.loads(request.content))
+        assert request.url.path == "/auth/app-ticket/redeem"
         self.redeem_calls += 1
         if self.answer is not None:
             return httpx.Response(self.answer, json={"detail": "forced"})
@@ -138,9 +157,35 @@ class FakeFlyFun:
                 "user_id": found["uid"],
                 "provider": user.provider,
                 "provider_sub": user.provider_sub if user.provider == "apple" else None,
+                "handle": self.handle(found["uid"]),
             },
             headers={"Cache-Control": "no-store"},
         )
+
+    async def users(self, body) -> httpx.Response:
+        assert body["app"] == "boarding" and 1 <= len(body["handles"]) <= 500
+        self.users_calls.append(body["handles"])
+        if self.users_answer is not None:
+            return httpx.Response(self.users_answer, json={"detail": "forced"})
+        if self.users_body is not None:
+            return httpx.Response(200, json=self.users_body)
+        states = {}
+        for handle in body["handles"]:
+            user_id = self.handles.get(handle)
+            user = None if user_id is None else await self._user(user_id)
+            if user_id is None:
+                states[handle] = {"state": "unknown"}
+            elif user is None:
+                states[handle] = {"state": "deleted"}
+            else:
+                epoch = user.tokens_valid_after
+                states[handle] = {
+                    "state": "active" if user.approved else "suspended",
+                    "user_id": user_id,
+                    "valid_after": epoch
+                    and math.ceil(epoch.replace(tzinfo=UTC).timestamp()),
+                }
+        return httpx.Response(200, json={"users": states})
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.handler)

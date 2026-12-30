@@ -8,12 +8,11 @@ The rules are in designs/server-architecture.md, "FlyFun sign-in".
 import asyncio
 import hashlib
 import logging
-import math
 import secrets
 import time
 
 from fastapi import HTTPException, Request, status
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import Row, and_, delete, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,14 +24,23 @@ from app.database.tables import (
     airlines,
     metadata,
 )
-from app.services import flyfun_users
+from app.services import flyfun_users, token_service
 from app.services.flyfun_ticket import FlyFunUser
+from app.services.flyfun_users import UserState
 from app.services.signature_service import KEY_NAME_PREFIX, SignatureService, airline_key_name
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_AIRLINE_NAME = "My Airline"
-DAY = 24 * 3600
+HOUR = 3600
+DAY = 24 * HOUR
+
+# How recently the owner must have signed in with Apple to link the airline
+FRESH_TOKEN_S = 10 * 60
+# Access goes on with FlyFun's last answer while it can't be asked, but not for ever
+STALE_AFTER_S = 7 * DAY
+# FlyFun must still say "deleted" this long after the first time
+CONFIRM_AFTER_S = 20 * HOUR
 
 
 def apple_airline_identifier(apple_identifier: str) -> str:
@@ -43,13 +51,12 @@ def apple_airline_identifier(apple_identifier: str) -> str:
 # --- The link ----------------------------------------------------------------------------
 
 
-async def link_of_airline(airline_id: int, db: AsyncSession) -> tuple[str, int] | None:
-    """(FlyFun user id, link created as epoch seconds), or None if the airline isn't linked."""
-    query = select(airline_users.c.user_id, func.unix_timestamp(airline_users.c.created)).where(
-        airline_users.c.airline_id == airline_id
-    )
-    row = (await db.execute(query)).first()
-    return None if row is None else (row[0], int(row[1]))
+async def link_of_airline(airline_id: int, db: AsyncSession) -> Row | None:
+    """The airline's link, with `linked` (epoch seconds), or None if it isn't linked."""
+    query = select(
+        airline_users, func.unix_timestamp(airline_users.c.created).label("linked")
+    ).where(airline_users.c.airline_id == airline_id)
+    return (await db.execute(query)).first()
 
 
 async def airline_of_user(user_id: str, db: AsyncSession) -> int | None:
@@ -90,42 +97,49 @@ async def check_linked_access(
 ) -> None:
     """
     For an airline linked to a FlyFun user, on every request: the token is an `ffb_` one, is
-    under LINKED_TOKEN_DAYS old (counted from the link for tokens issued before it), and the
-    FlyFun user exists, is approved and hasn't signed out everywhere since it was issued.
-    Nothing to check for an airline that isn't linked.
+    under LINKED_TOKEN_DAYS old (counted from the link for tokens issued before it), and by
+    FlyFun's last answer (`refresh`, hourly) the user exists, is approved and hasn't signed
+    out everywhere since it was issued. Nothing to check for an airline that isn't linked.
     """
     link = await link_of_airline(airline_id, db)
     if link is None:
         return
-    user_id, linked_at = link
     if token is None:
         raise _unauthorized()  # the old unverified Apple-id Bearer proves nothing here
     _, issued_at = token
-    if time.time() > max(issued_at, linked_at) + settings.LINKED_TOKEN_DAYS * DAY:
+    now = time.time()
+    if now > max(issued_at, link.linked) + settings.LINKED_TOKEN_DAYS * DAY:
         raise _unauthorized()
-
-    if not flyfun_users.configured():
-        if settings.DEBUG:
-            return  # optional locally (Settings.flyfun_problems refuses it in production)
+    if link.state != flyfun_users.ACTIVE:
+        raise _unauthorized()
+    if link.valid_after is not None and issued_at < link.valid_after:
+        raise _unauthorized()
+    if now > link.checked + STALE_AFTER_S and not settings.DEBUG:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Sign-in is unavailable")
-    try:
-        state = await flyfun_users.user_state(user_id)
-    except flyfun_users.FlyFunUsersUnavailable:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Sign-in is unavailable") from None
-    if state is None or not state.approved:
-        raise _unauthorized()
-    if state.valid_after is not None and math.floor(issued_at) < state.valid_after:
-        raise _unauthorized()
 
 
 # --- Sign-in -----------------------------------------------------------------------------
 
 
-async def _insert_link(airline_id: int, user_id: str, db: AsyncSession) -> bool:
+def _answer(user: FlyFunUser) -> dict:
+    """What a redeemed ticket says about the link: the user is there and approved."""
+    return {
+        "handle": user.handle,
+        "state": flyfun_users.ACTIVE,
+        "checked": int(time.time()),
+        "deleted_since": None,
+    }
+
+
+async def _insert_link(airline_id: int, user: FlyFunUser, db: AsyncSession) -> bool:
     """Link inside the open transaction; False if the airline or the user is already linked."""
     try:
         async with db.begin_nested():
-            await db.execute(insert(airline_users).values(airline_id=airline_id, user_id=user_id))
+            await db.execute(
+                insert(airline_users).values(
+                    airline_id=airline_id, user_id=user.user_id, **_answer(user)
+                )
+            )
     except IntegrityError:
         return False
     return True
@@ -155,6 +169,11 @@ async def find_or_make_airline(
     for _ in range(3):
         airline_id = await airline_of_user(user.user_id, db)
         if airline_id is not None:
+            await db.execute(
+                update(airline_users)
+                .where(airline_users.c.user_id == user.user_id)
+                .values(**_answer(user))
+            )
             return airline_id
 
         if user.apple_sub:
@@ -164,7 +183,7 @@ async def find_or_make_airline(
                 )
             )
             if apple_airline is not None and await link_of_airline(apple_airline, db) is None:
-                if await _insert_link(apple_airline, user.user_id, db):
+                if await _insert_link(apple_airline, user, db):
                     return apple_airline
                 await db.rollback()  # someone linked it meanwhile: look again
                 continue
@@ -174,7 +193,9 @@ async def find_or_make_airline(
             async with db.begin_nested():
                 airline_id = await _new_airline(airline_name or DEFAULT_AIRLINE_NAME, db)
                 await db.execute(
-                    insert(airline_users).values(airline_id=airline_id, user_id=user.user_id)
+                    insert(airline_users).values(
+                        airline_id=airline_id, user_id=user.user_id, **_answer(user)
+                    )
                 )
         except IntegrityError:
             await db.rollback()  # the other sign-in made it: look again
@@ -197,99 +218,144 @@ async def rename(airline_id: int, airline_name: str, db: AsyncSession) -> None:
 # --- Link an existing airline -------------------------------------------------------------
 
 
+async def _lock_airlines(ids: list[int], db: AsyncSession) -> None:
+    """
+    Wait for whoever is adding to these airlines (a new row takes a lock on its airline), and
+    keep new ones waiting. First in the transaction: a plain read before it would fix what
+    later reads see (REPEATABLE READ), and hide what was added while waiting.
+    """
+    await db.execute(
+        select(airlines.c.airline_id)
+        .where(airlines.c.airline_id.in_(ids))
+        .order_by(airlines.c.airline_id)
+        .with_for_update()
+    )
+
+
 async def link(airline_id: int, user: FlyFunUser, db: AsyncSession) -> str | None:
     """
     Link the airline to the user. 409 if either is linked elsewhere, and nothing changes;
     but a brand-new empty airline of the user is replaced. Returns the key name of the
     airline that was replaced, for its files to go once committed. No commit.
     """
+    await db.rollback()  # what the request read before asking FlyFun is old by now
+    other = await airline_of_user(user.user_id, db)
+    await db.rollback()
+    await _lock_airlines([airline_id] + ([other] if other is not None else []), db)
+
     current = await link_of_airline(airline_id, db)
     if current is not None:
-        if current[0] == user.user_id:
+        if current.user_id == user.user_id:
             return None  # already done
         raise HTTPException(status.HTTP_409_CONFLICT, "This airline belongs to another account")
+    if await airline_of_user(user.user_id, db) != other:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Please try again")
 
     replaced = None
-    other = await airline_of_user(user.user_id, db)
     if other is not None:
-        # Lock it first: an aircraft or passenger added meanwhile (FK to this row) waits, so
-        # "empty" stays true until it is deleted
-        await db.execute(
-            select(airlines.c.airline_id).where(airlines.c.airline_id == other).with_for_update()
-        )
         if not await is_empty(other, db):
             raise HTTPException(status.HTTP_409_CONFLICT, "This account already has an airline")
         replaced = await delete_airline(other, db)
 
-    if not await _insert_link(airline_id, user.user_id, db):
+    if not await _insert_link(airline_id, user, db):
         await db.rollback()  # the empty airline stays too
         raise HTTPException(status.HTTP_409_CONFLICT, "Please try again")
     return replaced
 
 
-# --- Airlines of deleted FlyFun users -----------------------------------------------------
-
-
-# FlyFun user id -> when this process first saw it missing (time.time()). In memory: a
-# restart starts the wait again, which only delays a deletion.
-_missing_since: dict[str, float] = {}
-CONFIRM_AFTER = 20 * 3600  # a user must still be missing on the next daily run
-
-
-async def delete_orphans(db: AsyncSession, now: float | None = None) -> int:
+async def unlink(airline_id: int, db: AsyncSession) -> bool:
     """
-    Delete the airlines (data and key files) of FlyFun users that no longer exist, once
-    they have been missing on two runs at least CONFIRM_AFTER apart. Losing an airline's
-    keys can't be undone, so this deletes nothing when the answer looks wrong:
-    - FlyFun's users can't be read, or the table looks empty;
-    - none of our linked users is there (a wrong FLYFUN_DB_NAME, another app's users);
-    - more than a quarter of the links (at least one) would go at once.
-    Returns how many went.
+    Take the airline back from its FlyFun user, and end all its tokens: whoever linked it had
+    one. False if it isn't linked. The caller has checked the owner's Apple sign-in. No commit.
     """
-    now = time.time() if now is None else now
-    links = (await db.execute(select(airline_users.c.airline_id, airline_users.c.user_id))).all()
+    await _lock_airlines([airline_id], db)
+    result = await db.execute(delete(airline_users).where(airline_users.c.airline_id == airline_id))
+    if result.rowcount == 0:
+        return False
+    await token_service.revoke_all_tokens(airline_id, db)
+    return True
+
+
+# --- What became of our FlyFun users ------------------------------------------------------
+
+
+async def refresh(db: AsyncSession, now: float | None = None) -> int:
+    """
+    Ask FlyFun about every linked user and keep the answers, which check_linked_access reads.
+
+    An airline is deleted (data and key files) only when FlyFun says its user's account was
+    deleted, and says so again CONFIRM_AFTER_S later: losing the keys can't be undone. No
+    answer, or "unknown", deletes nothing. A merged account isn't a deleted one: FlyFun
+    answers with the user it became, and the link follows. Returns how many airlines went.
+    Raises FlyFunUsersUnavailable.
+    """
+    now = int(time.time() if now is None else now)
+    links = (await db.execute(select(airline_users).where(airline_users.c.handle != ""))).all()
+    await db.rollback()  # no open transaction while FlyFun answers
     if not links:
         return 0
-    try:
-        total, found = await flyfun_users.existing_ids([row.user_id for row in links])
-    except flyfun_users.FlyFunUsersUnavailable:
-        return 0
-    if total == 0 or not found:
-        logger.error("FlyFun users look empty or unrelated: no airline deleted")
-        return 0
-    missing = [row for row in links if row.user_id not in found]
-    for key in [key for key in _missing_since if key in found]:
-        del _missing_since[key]  # back (or never really gone)
-    if len(missing) > max(1, len(links) // 4):
-        logger.error(
-            "%d of %d linked airlines have no FlyFun user: too many, none deleted",
-            len(missing),
-            len(links),
-        )
-        return 0
-    gone = []
-    for row in missing:
-        first_seen = _missing_since.setdefault(row.user_id, now)
-        if now - first_seen >= CONFIRM_AFTER:
-            gone.append(row.airline_id)
-            del _missing_since[row.user_id]
-    for airline_id in gone:
-        key_name = await delete_airline(airline_id, db)
-        await db.commit()
-        SignatureService.delete_keys(key_name)
+    states = await flyfun_users.user_states([row.handle for row in links])
+    gone = 0
+    for row in links:
+        gone += await _keep_answer(row, states[row.handle], now, db)
     if gone:
-        logger.info("Deleted %d airlines of deleted FlyFun users", len(gone))
-    return len(gone)
+        logger.info("Deleted %d airlines of deleted FlyFun users", gone)
+    return gone
 
 
-async def run_cleanup_daily(session_factory) -> None:
-    """At startup, then once a day. One server process, so one loop."""
+async def _keep_answer(row: Row, answer: UserState, now: int, db: AsyncSession) -> bool:
+    """Store the answer about one link; True if its airline was deleted. Commits."""
+    # Unless the airline was unlinked, or its user signed in, after we asked
+    same = and_(
+        airline_users.c.airline_id == row.airline_id,
+        airline_users.c.handle == row.handle,
+        airline_users.c.checked <= now,
+    )
+    values = {"state": answer.state, "checked": now, "deleted_since": None}
+    if answer.state == flyfun_users.DELETED:
+        values["deleted_since"] = now if row.deleted_since is None else row.deleted_since
+    if answer.user_id is not None:
+        values["valid_after"] = answer.valid_after
+
+    if answer.state == flyfun_users.DELETED and now - values["deleted_since"] >= CONFIRM_AFTER_S:
+        await _lock_airlines([row.airline_id], db)
+        if await db.scalar(select(airline_users.c.airline_id).where(same)) is not None:
+            key_name = await delete_airline(row.airline_id, db)
+            await db.commit()
+            SignatureService.delete_keys(key_name)
+            return True
+    await db.execute(update(airline_users).where(same).values(**values))
+    await db.commit()
+
+    if answer.user_id not in (None, row.user_id):
+        try:
+            await db.execute(update(airline_users).where(same).values(user_id=answer.user_id))
+            await db.commit()
+            logger.info("A link follows a merged FlyFun account")
+        except IntegrityError:
+            # That user has an airline too: both stay, this one for the devices it is on
+            await db.rollback()
+    return False
+
+
+async def follow_merged_accounts(user: FlyFunUser, db: AsyncSession) -> None:
+    """
+    Before a user without an airline gets a new one: FlyFun may have merged into this account
+    another one that has an airline, since the last hourly refresh.
+    """
+    if await airline_of_user(user.user_id, db) is None:
+        await refresh(db)
+    await db.rollback()  # find_or_make_airline comes first in its transaction
+
+
+async def run_refresh_hourly(session_factory) -> None:
+    """At startup, then every hour. One server process, so one loop."""
     while True:
         try:
             async with session_factory() as db:
-                await delete_orphans(db)
+                await refresh(db)
         except asyncio.CancelledError:
             raise
         except Exception as e:  # never stop the loop, never log the message
-            logger.error("Cleanup of deleted FlyFun users failed: %s", type(e).__name__)
-        await asyncio.sleep(DAY)
+            logger.error("Refresh of FlyFun users failed: %s", type(e).__name__)
+        await asyncio.sleep(HOUR)

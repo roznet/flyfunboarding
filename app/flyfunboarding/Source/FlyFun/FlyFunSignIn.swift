@@ -24,6 +24,10 @@ enum FlyFunSignInError : LocalizedError, Equatable {
     case ticketRefused
     /// The airline refused the token this device kept for it
     case oldTokenRefused
+    /// The server wants the airline's owner to sign in with Apple again before connecting it
+    case needsApple
+    /// Signed in with another Apple id than the airline's
+    case otherAppleID
     /// FlyFun refused the sign-in itself: a wrong or old code, an Apple token it doesn't take
     case signInRefused
 
@@ -49,6 +53,10 @@ enum FlyFunSignInError : LocalizedError, Equatable {
             return String(localized: "FlyFun sign-in was refused. Nothing changed, please try again.")
         case .oldTokenRefused:
             return String(localized: "Your session has ended. Please sign in again.")
+        case .needsApple:
+            return String(localized: "Sign in with Apple again to confirm that this airline is yours.")
+        case .otherAppleID:
+            return String(localized: "This airline belongs to another Apple ID. Nothing changed.")
         case .signInRefused:
             return String(localized: "FlyFun didn't accept the sign-in. If you used a code, check it or ask for a new one.")
         }
@@ -84,8 +92,9 @@ struct FlyFunSignIn {
         /// (a phone handed over). Then `connectOldAirline` or `startFresh`.
         case oldAirlineToConnect(found: Airline.Session)
         /// FlyFun found or made an airline that isn't the one this device used, and the old
-        /// one can't be linked with what the device holds (3.0: no token). The screen offers
-        /// "Sign in with Apple to find your old flights" and "Start fresh" (`startFresh`).
+        /// one can't be linked with what the device holds (3.0: no token; 3.1: a token that
+        /// isn't from the last minutes). The screen offers Sign in with Apple, then
+        /// `linkCurrentAirline`, and "Start fresh" (`startFresh`).
         case oldAirlineNeedsApple(found: Airline.Session)
         /// The old airline is linked to another FlyFun account: start fresh, or keep using
         /// the old airline with its Apple session
@@ -127,6 +136,8 @@ struct FlyFunSignIn {
             return .signedIn(airline)
         } catch FlyFunSignInError.linkedElsewhere {
             return .oldAirlineLinkedElsewhere(found: found)
+        } catch FlyFunSignInError.needsApple {
+            return .oldAirlineNeedsApple(found: found)
         } catch FlyFunSignInError.oldTokenRefused {
             // the old token is gone (revoked, expired; checked with the airline itself, not
             // assumed from the link's 401): only Apple can still prove the airline is ours
@@ -147,6 +158,25 @@ struct FlyFunSignIn {
                                                  ticket: try await self.flyfun.boardingTicket())
         self.remote.store.currentAirline = airline
         return airline
+    }
+
+    /// The account screen, after `needsApple`: a new session with Apple, then the link
+    func linkCurrentAirline(with proof : AppleProof) async throws {
+        try self.checkOwner(proof)
+        try await self.remote.signIn(identityToken: proof.identityToken, nonce: proof.nonce, airlineName: nil)
+        try await self.linkCurrentAirline()
+    }
+
+    /// The account screen: the airline leaves the FlyFun account
+    func unlinkCurrentAirline(with proof : AppleProof) async throws {
+        try self.checkOwner(proof)
+        try await self.remote.unlink(identityToken: proof.identityToken, nonce: proof.nonce)
+    }
+
+    /// Another Apple id would start the session of another airline, or make a new one
+    private func checkOwner(_ proof : AppleProof) throws {
+        guard proof.user == self.remote.store.currentAirline?.appleIdentifier
+        else { throw FlyFunSignInError.otherAppleID }
     }
 
     /// Use the airline FlyFun found or made, and leave the old one

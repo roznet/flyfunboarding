@@ -22,6 +22,8 @@ PUBLIC_ROUTES = {
     ("POST", "/api/v1/airline/create"),  # sign-in, limited (core/limits.py)
     # FlyFun sign-in: a FlyFun ticket in the body is the credential (404 while off)
     ("POST", "/api/v1/airline/flyfun"),
+    # Takes an airline back from a FlyFun account: an Apple identity token in the body
+    ("POST", "/api/v1/airline/unlink"),
     # The passenger's boarding pass: the ticket identifier is the only key
     ("GET", "/api/v1/boardingpass/{ticket_identifier}"),
     ("GET", "/api/v1/boardingpass/{ticket_identifier}/debug"),

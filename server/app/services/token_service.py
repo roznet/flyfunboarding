@@ -52,6 +52,15 @@ async def revoke_token(token_id: int, db: AsyncSession) -> None:
     await db.commit()
 
 
+async def revoke_all_tokens(airline_id: int, db: AsyncSession) -> None:
+    """Every device signs in again. The caller commits."""
+    await db.execute(
+        update(airline_tokens)
+        .where(airline_tokens.c.airline_id == airline_id, airline_tokens.c.revoked.is_(None))
+        .values(revoked=func.now())
+    )
+
+
 async def has_verified_sign_in(airline_id: int, db: AsyncSession) -> bool:
     """True once the airline has signed in with a verified Apple identity token."""
     result = await db.execute(

@@ -24,11 +24,13 @@ class AirlineContext:
         airline_identifier: str,
         airline_data: dict,
         token_id: int | None = None,
+        token_issued: int | None = None,
     ):
         self.airline_id = airline_id
         self.airline_identifier = airline_identifier
         self.airline_data = airline_data  # JSON data from database
         self.token_id = token_id  # None when authenticated with a legacy Apple id
+        self.token_issued = token_issued  # epoch seconds, None as token_id
 
 
 async def get_airline_context(
@@ -105,6 +107,7 @@ async def get_airline_context(
         airline_identifier=airline_identifier,
         airline_data=airline_json,
         token_id=found[0] if found else None,
+        token_issued=found[1] if found else None,
     )
 
 

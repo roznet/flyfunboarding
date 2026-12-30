@@ -47,7 +47,7 @@ struct InitialSigninView: View {
         case flyfun
         /// This device still has another airline: connect it to the FlyFun account?
         case oldAirlineToConnect
-        /// FlyFun found another airline than this device's, and only Apple can find it
+        /// FlyFun found another airline than this device's, and connecting this one takes Apple
         case oldAirlineNeedsApple
         /// The airline of this device is linked to another FlyFun account
         case oldAirlineLinkedElsewhere
@@ -80,7 +80,7 @@ struct InitialSigninView: View {
                 case .oldAirlineToConnect:
                     connectStep
                 case .oldAirlineNeedsApple:
-                    oldAirlineStep(String(localized: "We couldn't find the flights of this phone in your FlyFun account. Sign in with Apple to find your old flights, or start fresh with an empty airline."))
+                    oldAirlineStep(String(localized: "Sign in with Apple to connect this phone's airline and its flights to your FlyFun account, or start fresh with an empty airline."))
                 case .oldAirlineLinkedElsewhere:
                     oldAirlineStep(String(localized: "The airline of this phone is connected to another FlyFun account, or this FlyFun account already has another airline with data. Sign in with Apple to keep using this phone's airline, or start fresh with the airline of this FlyFun account."))
                 case .appleOnly:

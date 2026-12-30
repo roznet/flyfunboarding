@@ -36,6 +36,9 @@ struct AccountAndSettingsView: View {
     @Environment(\.remoteService) private var remote
     @Environment(\.dismiss) var dismiss
     @State private var isPresentingConfirm : Bool = false
+    /// What Sign in with Apple is asked for in the FlyFun section
+    private enum AppleStep { case connect, disconnect }
+    @State private var appleStep : AppleStep? = nil
     @State var airlineViewModel = AirlineViewModel()
     var body : some View {
         VStack {
@@ -146,9 +149,22 @@ struct AccountAndSettingsView: View {
     private var flyfunSection : some View {
         VStack(spacing: 12) {
             Text(String(localized: "FlyFun account")).font(.headline)
-            if self.account.isLinkedToFlyFun && self.flyfun.isSignedIn {
+            if let step = self.appleStep {
+                AppleConfirmView(explanation: step == .connect
+                                 ? String(localized: "Sign in with Apple again to confirm that this airline is yours.")
+                                 : String(localized: "Sign in with Apple to disconnect your airline from FlyFun. Every device using it will have to sign in again."),
+                                 confirmed: { self.confirmed(step, $0) },
+                                 cancelled: { self.appleStep = nil })
+            } else if self.account.isLinkedToFlyFun && self.flyfun.isSignedIn {
                 Text(String(localized: "Your airline is connected to your FlyFun account."))
                     .multilineTextAlignment(.center)
+                // an airline made by FlyFun has no Apple id, so no other way in
+                if self.account.currentAirline?.appleIdentifier.isEmpty == false {
+                    Button(String(localized: "Disconnect")) {
+                        self.appleStep = .disconnect
+                    }
+                    .font(.footnote)
+                }
             } else if self.flyfun.isSignedIn {
                 Text(String(localized: "Connect your airline to your FlyFun account, so that signing in with FlyFun finds it."))
                     .multilineTextAlignment(.center)
@@ -177,6 +193,23 @@ struct AccountAndSettingsView: View {
         Task { @MainActor in
             do {
                 try await signIn.linkCurrentAirline()
+            } catch FlyFunSignInError.needsApple {
+                self.appleStep = .connect
+            } catch {
+                self.errors.report(error)
+            }
+        }
+    }
+
+    private func confirmed(_ step : AppleStep, _ proof : AppleProof) {
+        let signIn = FlyFunSignIn(flyfun: self.flyfun, remote: self.remote)
+        Task { @MainActor in
+            do {
+                switch step {
+                case .connect: try await signIn.linkCurrentAirline(with: proof)
+                case .disconnect: try await signIn.unlinkCurrentAirline(with: proof)
+                }
+                self.appleStep = nil
             } catch {
                 self.errors.report(error)
             }

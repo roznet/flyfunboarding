@@ -127,26 +127,14 @@ class Settings(BaseSettings):
     # FlyFun sign-in (POST airline/flyfun, issue #22). Off by default, so the server can be
     # deployed before FlyFun redeems tickets for boarding. designs/server-architecture.md,
     # "FlyFun sign-in". This server never holds JWT_SECRET, the shared database password or
-    # a FlyFun login: only a 60 s ticket it redeems at FLYFUN_URL.
+    # a FlyFun login, and can't reach FlyFun's database: it redeems 60 s tickets at FLYFUN_URL,
+    # and asks there every hour which of its users are still there.
     FLYFUN_SIGNIN: bool = False
     FLYFUN_URL: str = "https://weather.flyfun.aero"  # https only, unless DEBUG
     FLYFUN_APP: str = "boarding"  # the audience FlyFun issues our tickets for
-    # Read-only access to FlyFun's users table, to end the access of deleted, suspended or
-    # signed-out-everywhere users. A MySQL user with SELECT on three columns only
-    # (users.id, approved, tokens_valid_after), never the shared database user.
-    # Required in production once FLYFUN_SIGNIN is on; optional with DEBUG.
-    FLYFUN_DB_HOST: str = ""
-    FLYFUN_DB_PORT: int = 3306
-    FLYFUN_DB_USER: str = ""
-    FLYFUN_DB_PASSWORD: str = ""  # in .env.secrets
-    FLYFUN_DB_NAME: str = ""
     # Tokens of an airline linked to a FlyFun user stop working this long after they were
     # issued (or after the link, for older ones). The app asks for a new ticket.
     LINKED_TOKEN_DAYS: int = 90
-
-    @property
-    def flyfun_users_configured(self) -> bool:
-        return bool(self.FLYFUN_DB_HOST and self.FLYFUN_DB_USER and self.FLYFUN_DB_NAME)
 
     def flyfun_problems(self) -> list[str]:
         """Why the server must not start with this FlyFun configuration (empty: fine)."""
@@ -155,18 +143,7 @@ class Settings(BaseSettings):
             return problems
         if not self.FLYFUN_URL.startswith("https://"):
             problems.append("FLYFUN_URL must be https")
-        if not self.flyfun_users_configured:
-            problems.append(
-                "FLYFUN_DB_HOST, FLYFUN_DB_USER and FLYFUN_DB_NAME are required with FLYFUN_SIGNIN"
-            )
         return problems
-
-    def get_flyfun_users_url(self) -> str:
-        return (
-            f"mysql+aiomysql://{quote_plus(self.FLYFUN_DB_USER)}:"
-            f"{quote_plus(self.FLYFUN_DB_PASSWORD)}"
-            f"@{self.FLYFUN_DB_HOST}:{self.FLYFUN_DB_PORT}/{self.FLYFUN_DB_NAME}"
-        )
 
     # API Configuration
     API_VERSION: str = "v1"
