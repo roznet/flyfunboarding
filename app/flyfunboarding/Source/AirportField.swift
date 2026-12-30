@@ -37,7 +37,7 @@ struct AirportField: View {
     
     // Ideally, we would use icao binding or a call back
     // but somehow it freezes, so that's why we are using choice and a notification for the change.
-    @State var labelText : String
+    var labelText : LocalizedStringKey
     @Binding var icao : String
     @State var name : String = ""
     @State var choice : String = ""

@@ -37,9 +37,9 @@ class AircraftViewModel : ObservableObject {
     var submitText : String {
         switch mode {
         case .create:
-            return "Create"
+            return String(localized: "Create")
         case .edit:
-            return "Update"
+            return String(localized: "Update")
         }
     }
     
