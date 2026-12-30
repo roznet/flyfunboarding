@@ -34,12 +34,21 @@ struct MainView: View {
     @Environment(ErrorReporter.self) private var errors
     
     var body: some View {
-        content.reportsErrors(errors)
+        content
+            .reportsErrors(errors)
+            .onAppear {
+                self.account.checkWelcome()
+            }
     }
     
     @ViewBuilder
     private var content: some View {
         switch account.status {
+        case .signedIn where account.showsWelcome, .notSignedIn where account.showsWelcome:
+            // in place of the screens, not over them: they don't load or sign in meanwhile
+            WelcomeView(isSignedIn: account.status == .signedIn) {
+                self.account.welcomeRead()
+            }
         case .signedIn:
             AirlineView()
         case .notSignedIn:

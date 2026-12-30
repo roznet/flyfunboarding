@@ -31,9 +31,8 @@ In a new flight, "Import", "FlyFun Weather" lists flights the account planned in
 Weather; for a new account the list is empty, which is expected.
 
 Account deletion: Account and Settings, Delete Airline deletes all the airline's data on our
-server. Deleting the FlyFun account itself is a separate choice, because FlyFun Weather and
-FlyFun Forms use that account too.
+server. Deleting the FlyFun account itself is a separate button on the same screen, Delete
+FlyFun account, in the FlyFun account section, because FlyFun Weather and FlyFun Forms use that
+account too. It also deletes the airline connected to it, within about two days.
 
-<!-- Before pasting: check each step against the 4.0 build's screens. Once the Mac adds the
-separate "Delete FlyFun account" button (#25), name where it is in the last paragraph, and
-add it to the Deleting data part of privacy.md and PRIVACY.md. -->
+<!-- Before pasting: check each step against the 4.0 build's screens. -->

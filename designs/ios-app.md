@@ -45,7 +45,7 @@ update is a new pin (Xcode: File > Packages > Update to Latest), reviewed like c
 | `rzutils` (RZUtils, RZUtilsSwift, RZUtilsSwiftUI, RZData) | settings storage (`@UserStorage`, keychain), logging |
 | `rzflight` (RZFlight, with FMDB, KDTree) | airports from `airports.db`, nearest airport |
 | `rzexternal` (RZExternalUniversal) | `RZShapeFile`, the time zone of an airport from `python/timezones/`. Kept: rzflight has no time zone lookup |
-| `flyfun-common` (FlyFunCommon, FlyFunFlight), **a revision on main** (`192a254`) | FlyFun sign-in and app tickets; the departure field and the weather import (#24). Needs iOS 18.6, the app's target. Pinned to a revision because 0.6.21/0.6.22 aren't tagged yet: **must become the tag (0.6.22 or later) before release**, an exact version as before |
+| `flyfun-common` (FlyFunCommon, FlyFunFlight), **exactly 0.6.22** | FlyFun sign-in and app tickets; the departure field and the weather import (#24). Needs iOS 18.6, the app's target. It asks for rzflight by version (from 0.27.0); the app's own `main` pin wins, and Xcode resolves the two together |
 | `CodeScanner` | the ticket scanner |
 
 - `SwiftUIKit` was dropped in 4.0: its only use was the contact picker, now
@@ -134,6 +134,24 @@ ever gets 60-second tickets (`server-architecture.md`, "FlyFun sign-in").
   the sign in screen gets a new ticket and signs in once, without asking. Only when the device
   had an airline (`isReturning`): signing in can make a new one, and the FlyFun token outlives a
   reinstall in the keychain, so otherwise it takes a tap on "Continue".
+- **The message after an update** (#25), `WelcomeView`: once, never to a new user.
+  `AccountModel.checkWelcome`, when `MainView` appears and before anyone can sign in: an airline
+  identifier on the device is an update, none is a new user, marked as "seen" at once so that
+  their next launch isn't taken for an update. `Settings.flyfunWelcomeSeen` is in the keychain
+  like the identifier, so a reinstall keeps both or none. A connected airline is marked too. A
+  3.1 session (signed in) gets another text: connect in Account and Settings. It replaces the
+  screens rather than covering them, so nothing loads, signs in or raises an alert under it.
+  Someone who signed out before updating has no identifier left and counts as new.
+- **"Delete FlyFun account"** (#25), `DeleteFlyFunAccountView`, shown while signed in to FlyFun:
+  the account of all the FlyFun apps, apart from "Delete Airline" (boarding data only).
+  `FlyFunAccount.deleteAccount` signs out only after a 204. flyfun-common gives the same error for
+  every other answer, an ended session included, so the message suggests signing in again.
+  Afterwards the airline is signed out too if it is connected; the boarding server deletes it
+  by itself (`server-architecture.md`), one that isn't connected goes on. The app only knows of a
+  connection made or seen on this device (the server doesn't say), hence "unless you connected
+  it on another device". What goes: Weather's data (its reports to other pilots stay, without the
+  name) and Forms' usage records; Forms' people and documents are never on its server, so the
+  text says they stay. The confirmation must follow `_on_delete_user` in flyfun-weather.
 - A FlyFun airline has `""` as Apple id: `AccountModel.validateCredential` doesn't ask Apple
   about it, and `Settings.signedIn` compares the airline identifier too before keeping the
   public key.
@@ -142,6 +160,8 @@ ever gets 60-second tickets (`server-architecture.md`, "FlyFun sign-in").
 - **Tests**: `FlyFunSignInTests`, against `FakeServer` answering for both hosts, check every
   path above and, after each test, that no request to the boarding host carries the FlyFun
   token or a cookie, and that a ticket travels only in the body of `airline/flyfun` or `link`.
+  `FlyFunAccountDeletionTests` registers `FakeServer` for `URLSession.shared` too, which
+  flyfun-common uses for the deletion. **Never test a deletion against production.**
 
 ## Starting a new flight (#24)
 

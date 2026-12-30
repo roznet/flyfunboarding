@@ -30,6 +30,10 @@ enum FlyFunSignInError : LocalizedError, Equatable {
     case otherAppleID
     /// FlyFun refused the sign-in itself: a wrong or old code, an Apple token it doesn't take
     case signInRefused
+    /// FlyFun answered, and didn't delete the account: the session ended, or the server failed
+    case deletionRefused
+    /// No answer to the deletion: the request may or may not have arrived
+    case deletionUnconfirmed
 
     /// flyfun-common's sign-in throws bare `URLError`s, whose messages mean nothing here
     static func forUser(_ error : Error) -> Error {
@@ -59,6 +63,10 @@ enum FlyFunSignInError : LocalizedError, Equatable {
             return String(localized: "This airline belongs to another Apple ID. Nothing changed.")
         case .signInRefused:
             return String(localized: "FlyFun didn't accept the sign-in. If you used a code, check it or ask for a new one.")
+        case .deletionRefused:
+            return String(localized: "FlyFun didn't delete your account, and you are still signed in. Your session may have ended: sign out, sign in again, then try once more.")
+        case .deletionUnconfirmed:
+            return String(localized: "Couldn't confirm that your FlyFun account was deleted. You are still signed in: check your connection and try again.")
         }
     }
 }
@@ -177,6 +185,16 @@ struct FlyFunSignIn {
     private func checkOwner(_ proof : AppleProof) throws {
         guard proof.user == self.remote.store.currentAirline?.appleIdentifier
         else { throw FlyFunSignInError.otherAppleID }
+    }
+
+    /// Deletes the FlyFun account, then signs out of it, and of the airline if it is connected:
+    /// the boarding server stops it within about an hour, and deletes it once FlyFun has said
+    /// "deleted" twice, 20 h apart. An airline that isn't connected goes on.
+    func deleteFlyFunAccount(airlineIsConnected : Bool) async throws {
+        try await self.flyfun.deleteAccount()
+        if airlineIsConnected {
+            await self.remote.signOut()
+        }
     }
 
     /// Use the airline FlyFun found or made, and leave the old one

@@ -84,6 +84,22 @@ final class FlyFunAccount {
         self.refresh()
     }
 
+    /// Deletes the FlyFun account itself, for all the FlyFun apps. Signs out only once weather
+    /// said it is done (204): after any failure the user is still signed in and can try again.
+    func deleteAccount() async throws {
+        guard let token = self.tokenStore.token else { throw FlyFunSignInError.notSignedInToFlyFun }
+        do {
+            try await self.auth.deleteAccount(jwt: token)
+        } catch let error as URLError where error.code == .badServerResponse {
+            // flyfun-common throws this for every answer but 204, an ended session included
+            throw FlyFunSignInError.deletionRefused
+        } catch {
+            throw FlyFunSignInError.deletionUnconfirmed
+        }
+        Logger.app.info("FlyFun account deleted")
+        self.signOut()
+    }
+
     private func adopt(token : String) {
         Logger.app.info("Signed in to FlyFun")
         self.tokenStore.token = token

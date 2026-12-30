@@ -39,6 +39,9 @@ struct AccountAndSettingsView: View {
     /// What Sign in with Apple is asked for in the FlyFun section
     private enum AppleStep { case connect, disconnect }
     @State private var appleStep : AppleStep? = nil
+    /// The FlyFun account is being deleted: nothing else on this screen meanwhile
+    @State private var deletingFlyFun : Bool = false
+    @State private var flyfunDeleted : Bool = false
     @State var airlineViewModel = AirlineViewModel()
     var body : some View {
         VStack {
@@ -115,11 +118,11 @@ struct AccountAndSettingsView: View {
                         .standardButton()
                         .padding(.trailing)
                         .confirmationDialog("Are you sure?", isPresented: $isPresentingConfirm){
-                            Button("Delete all your Data", role: .destructive) {
+                            Button("Delete Airline", role: .destructive) {
                                 deleteAction()
                             }
                         } message: {
-                            Text( "Are you sure? This can't be undone")
+                            Text("This deletes your airline with its aircraft, flights, passengers and tickets. It can't be undone. Your FlyFun account isn't deleted.")
                         }
                         Button("Signout", action: signOut).standardButton()
                         Spacer()
@@ -138,6 +141,8 @@ struct AccountAndSettingsView: View {
                 Spacer()
             }
         }
+        .disabled(deletingFlyFun)
+        .interactiveDismissDisabled(deletingFlyFun)
         .task {
             self.airlineViewModel.retrieveSettings(remote: self.remote)
         }
@@ -177,12 +182,20 @@ struct AccountAndSettingsView: View {
                 }
                 .font(.footnote)
             } else {
+                if self.flyfunDeleted {
+                    Text(String(localized: "Your FlyFun account has been deleted.")).bold()
+                }
                 Text(String(localized: "Sign in with your FlyFun account to connect your airline to it."))
                     .multilineTextAlignment(.center)
                 FlyFunSignInView {
                     if !self.account.isLinkedToFlyFun {
                         self.connect()
                     }
+                }
+            }
+            if self.flyfun.isSignedIn && self.appleStep == nil {
+                DeleteFlyFunAccountView(deleting: $deletingFlyFun) {
+                    self.flyfunDeleted = true
                 }
             }
         }

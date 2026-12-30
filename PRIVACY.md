@@ -86,10 +86,12 @@ In the app:
   flights, passengers, tickets, sign-in tokens, signing keys and its link to the FlyFun
   account from the server. It cannot be undone. It does **not** delete the FlyFun account,
   which FlyFun Weather and FlyFun Forms use too.
-- **The FlyFun account**: deleting it is a separate choice, in FlyFun Weather's settings
-  (https://weather.flyfun.aero/settings.html). It deletes the account and its data on FlyFun
-  (see FlyFun Weather's privacy policy). An airline connected to a deleted FlyFun account normally stops
-  working within an hour. The boarding server deletes it, with all its data, once FlyFun has
+- **The FlyFun account**: deleting it is a separate choice, *Account and Settings → Delete
+  FlyFun account* in this app, or in FlyFun Weather's settings
+  (https://weather.flyfun.aero/settings.html). It deletes the account for all the FlyFun apps,
+  with its data on FlyFun Weather and on FlyFun Forms' server (see their privacy policies).
+  People, documents and flights in the FlyFun Forms app are on the user's own devices and stay
+  there. An airline connected to a deleted FlyFun account normally stops working within an hour. The boarding server deletes it, with all its data, once FlyFun has
   said the account is deleted twice, at least 20 hours apart: normally within two days. A
   suspended account's airline stops working too, and is kept.
 - **A single passenger**: the app cannot delete one passenger from the server yet; their name

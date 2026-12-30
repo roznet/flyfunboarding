@@ -47,6 +47,7 @@ struct Settings {
         case airline_settings = "airline_settings"
         case access_token = "access_token"
         case flyfun_linked_airline = "flyfun_linked_airline"
+        case flyfun_welcome_seen = "flyfun_welcome_seen"
         
     }
   
@@ -86,6 +87,12 @@ struct Settings {
     /// account screen offers to connect it
     @UserStorage(key: Key.flyfun_linked_airline, defaultValue: "")
     var flyfunLinkedAirline : String
+
+    /// The message about FlyFun after an update to 4.0 was read, or isn't for this user (#25).
+    /// In the keychain like `airlineIdentifier`, which tells an update from a new user: both
+    /// survive a reinstall, so someone new in 4.0 who reinstalls isn't taken for an update.
+    @CodableSecureStorage(key: Key.flyfun_welcome_seen, service: Self.service)
+    var flyfunWelcomeSeen : Bool?
 
     @CodableStorage(key: Key.airline_settings, defaultValue: nil)
     var currentAirlineSettings : Airline.Settings?
