@@ -82,8 +82,32 @@ final class serverContractTests: XCTestCase {
         await signInForTest()
         guard AppSettings.shared.currentAirline != nil else { XCTFail("no airline"); return }
         await everyCall(remote)
+        await flyFunCallsRefuseABadTicket(remote)
         await succeeds("delete airline") { try await remote.deleteCurrentAirline() }
         AppSettings.shared.currentAirline = nil
+    }
+    
+    /// The two FlyFun calls (#24) can't succeed without weather: a made-up ticket checks that the
+    /// server understands them and refuses. 404 while FLYFUN_SIGNIN is off, 401 when it is on
+    /// (503 if it can't reach FlyFun).
+    private func flyFunCallsRefuseABadTicket(_ remote: RemoteService) async {
+        let ticket = "not-a-real-ticket"
+        do {
+            _ = try await remote.flyfunSession(ticket: ticket, airlineName: nil)
+            XCTFail("airline/flyfun accepted a made-up ticket")
+        }catch{
+            XCTAssertTrue(error as? FlyFunSignInError == .notAvailable
+                          || [.server(status: 401), .server(status: 503)].contains(error as? RemoteError), "airline/flyfun: \(error)")
+        }
+        guard let airline = AppSettings.shared.airlineIdentifier, let token = AppSettings.shared.accessToken else { return }
+        do {
+            _ = try await remote.link(airlineIdentifier: airline, token: token, ticket: ticket)
+            XCTFail("link accepted a made-up ticket")
+        }catch{
+            XCTAssertTrue([.notAvailable, .ticketRefused].contains(error as? FlyFunSignInError)
+                          || error as? RemoteError == .server(status: 503), "link: \(error)")
+        }
+        XCTAssertNotNil(AppSettings.shared.accessToken, "a refused ticket ended the session")
     }
     
     /// Everything but signing in and deleting the airline

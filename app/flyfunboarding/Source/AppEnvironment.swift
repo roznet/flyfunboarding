@@ -24,6 +24,7 @@
 //
 
 import SwiftUI
+import FlyFunCommon
 
 /// What changed on the server, so that the screens that show it load it again: an edit
 /// screen calls the `...Changed()` of what it changed, and a list watches the counter with
@@ -51,6 +52,7 @@ extension View {
     @MainActor
     func previewEnvironment() -> some View {
         self.environment(AccountModel())
+            .environment(FlyFunAccount(tokenStore: InMemoryBearerTokenStore()))
             .environment(DataChanges())
             .environment(ErrorReporter.shared)
     }

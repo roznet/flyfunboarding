@@ -178,7 +178,7 @@ final class RemoteServiceTests : XCTestCase {
         FakeServer.answer("POST /airline/create", json: Data("""
         {"airline_id": 12, "airline_identifier": "air2", "apple_identifier": "001234.test.1234", "airline_name": "Test Air", "token": "ffb_new"}
         """.utf8))
-        let airline = try await remote.signIn(identityToken: "a.b.c", nonce: AppleSignInNonce(raw: "raw"), airlineName: "Test Air")
+        let airline = try await remote.signIn(identityToken: "a.b.c", nonce: BoardingAppleNonce(raw: "raw"), airlineName: "Test Air")
         XCTAssertEqual(airline.airlineIdentifier, "air2")
         checkSent("POST", "airline/create", authorized: false)
         XCTAssertEqual(sentJSON()?["identity_token"] as? String, "a.b.c")
@@ -192,7 +192,7 @@ final class RemoteServiceTests : XCTestCase {
         store.token = nil
         FakeServer.answer("POST /airline/create", 401, json: Data("{\"detail\": \"invalid token\"}".utf8))
         await assertThrows(.server(status: 401)) {
-            try await remote.signIn(identityToken: "a.b.c", nonce: AppleSignInNonce(raw: "raw"), airlineName: nil)
+            try await remote.signIn(identityToken: "a.b.c", nonce: BoardingAppleNonce(raw: "raw"), airlineName: nil)
         }
         XCTAssertNil(store.token)
         XCTAssertFalse(store.expired, "not signed in: nothing expired")

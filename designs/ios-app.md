@@ -42,7 +42,7 @@ update is a new pin (Xcode: File > Packages > Update to Latest), reviewed like c
 | `rzutils` (RZUtils, RZUtilsSwift, RZUtilsSwiftUI, RZData) | settings storage (`@UserStorage`, keychain), logging |
 | `rzflight` (RZFlight, with FMDB, KDTree) | airports from `airports.db`, nearest airport |
 | `rzexternal` (RZExternalUniversal) | `RZShapeFile`, the time zone of an airport from `python/timezones/`. Kept: rzflight has no time zone lookup |
-| `flyfun-common` (FlyFunCommon), exact version | FlyFun sign-in and shared models, from #22 on. Needs iOS 18.6, the app's target |
+| `flyfun-common` (FlyFunCommon, FlyFunFlight), **a revision on main** (`192a254`) | FlyFun sign-in and app tickets; the departure field and the weather import (#24). Needs iOS 18.6, the app's target. Pinned to a revision because 0.6.21/0.6.22 aren't tagged yet: **must become the tag (0.6.22 or later) before release**, an exact version as before |
 | `CodeScanner` | the ticket scanner |
 
 - `SwiftUIKit` was dropped in 4.0: its only use was the contact picker, now
@@ -82,6 +82,95 @@ All in `Source/RemoteService.swift`, one `async throws` method per endpoint
   decoding, and each `RemoteError`. `serverContractTests` makes the same calls on a real local
   server (opt-in, `FFB_CONTRACT`).
 
+## FlyFun sign-in (#24)
+
+`Source/FlyFun/`. The rule: the FlyFun login goes to FlyFun only, the boarding server only
+ever gets 60-second tickets (`server-architecture.md`, "FlyFun sign-in").
+
+- **`FlyFunAccount`** (`@Observable`, in the environment): a session on the **weather** server
+  (`Secrets.flyfunWeatherUrl`, default `https://weather.flyfun.aero`), the one FlyFun Weather
+  and Forms use, in `KeychainBearerTokenStore` (service `net.ro-z.flyfunboarding.flyfun`, this
+  device only). Apple and Google (both on weather's web sign-in, back through the
+  `flyfunboarding://` scheme in `Info.plist`, allowed by flyfun-common from 0.6.22) and the
+  email code. Its `RollingBearerSession` is used for weather URLs only: tickets now, flight
+  import later. A 401 from weather clears the FlyFun token only; the airline's session goes
+  on until the boarding server refuses it.
+- **`FlyFunSignIn`**: ticket → `airline/flyfun`, the session not started until it decides.
+  Same airline as the device's, or none on the device: started. Another one (a 3.x install):
+  with the device's old `ffb_` token, `oldAirlineToConnect`: **the user is asked** ("Connect" or
+  "Start fresh"), because the token proves the airline, not that it belongs to whoever signed in
+  (a phone handed over). "Connect" calls `airline/{old}/link` with a new ticket, and the old
+  airline goes on with its old token (the server deletes the new, empty one). The old token is
+  never dropped before the link worked. No token (3.0) or a refused one: `oldAirlineNeedsApple`,
+  the screen offers Sign in with Apple (today's `airline/create`, then `linkCurrentAirline`)
+  or "Start fresh". 409: `oldAirlineLinkedElsewhere`, same two choices.
+- **A 401 or 404 on `link` is ambiguous**: 401 is a bad ticket or a bad token, 404 is
+  FLYFUN_SIGNIN off or the airline gone. `link` doesn't expire the session on it; it asks the
+  airline itself (`GET airline/{id}` with that token) and forgets the token only if that is
+  refused too (`oldTokenRefused`), otherwise `ticketRefused` or `notAvailable` and nothing
+  changes.
+- **Sign in with Apple stays one tap away** on the FlyFun step ("Sign in with Apple
+  instead"): FlyFun sign-in itself can fail before weather accepts this app's
+  callback scheme, and that must not lock anyone out.
+- `RemoteService.ownSession()` keeps no cookies: the FlyFun cookie's domain covers this server.
+- The app's own Apple nonce is `BoardingAppleNonce`: FlyFunCommon has an `AppleSignInNonce`,
+  and `FlyFunCommon.X` can't name it (the module has an enum `FlyFunCommon`).
+- **Server or weather without FlyFun sign-in** (404 on `airline/flyfun` or on the ticket):
+  `notAvailable`, and the sign in screen falls back to Sign in with Apple alone, as in 3.1. So
+  the app works against today's production server.
+- **Already signed in from 3.1** (an Apple airline with a valid token): nothing forces FlyFun;
+  the account screen offers to connect (`linkCurrentAirline`). `Settings.flyfunLinkedAirline`
+  remembers which airline is known linked on this device (`AccountModel.isLinkedToFlyFun`).
+- **The airline's session ended** (90 days, FlyFun logout-all) while FlyFun is still signed in:
+  the sign in screen gets a new ticket and signs in once, without asking. Only when the device
+  had an airline (`isReturning`): signing in can make a new one, and the FlyFun token outlives a
+  reinstall in the keychain, so otherwise it takes a tap on "Continue".
+- A FlyFun airline has `""` as Apple id: `AccountModel.validateCredential` doesn't ask Apple
+  about it, and `Settings.signedIn` compares the airline identifier too before keeping the
+  public key.
+- The airline's `ffb_` token is now written `AfterFirstUnlockThisDeviceOnly`; an older item is
+  still read (the query has no accessibility) and moves at its next write.
+- **Tests**: `FlyFunSignInTests`, against `FakeServer` answering for both hosts, check every
+  path above and, after each test, that no request to the boarding host carries the FlyFun
+  token or a cookie, and that a ticket travels only in the body of `airline/flyfun` or `link`.
+
+## Starting a new flight (#24)
+
+As flyfun-forms' `designs/flight-import.md`: every source gives one `FlightDraft`
+(`Source/Import/FlightDraft.swift`) and `FlightViewModel.apply(_:fleet:)` is the only place that
+writes one into the form. The "Start from" menu of a new flight offers:
+
+| Source | How |
+|---|---|
+| FlyFun Weather | FlyFunFlight's `WeatherFlightPickerView` with `FlyFunAccount.session`, then `exportFlight` (a `FlightExchange`). Disabled while not signed in to FlyFun. A 401 from weather signs the app out of FlyFun only |
+| Flight plan on the clipboard | RZFlight's `ICAOFlightPlanParser`. `hasStrings` on appear; the text is read only when the user picks it. A plan without a usable time keeps the form's |
+| A previous flight | Same airports and aircraft, re-dated by forms' rule (`FlightRedate`): same time of day in the origin's zone (UTC if unknown), today if still ahead, else tomorrow |
+| By hand | The form as before |
+
+- What a draft lacks (time, registration) keeps what the form has; gate and flight number are
+  never touched. Once a draft is in, the nearest-airport guess no longer overwrites it.
+- **Aircraft**: the fleet is read at each import; registrations match ignoring case, spaces and
+  dashes (`AircraftMatch`). No match gives a new `Aircraft` without identifier, registered by
+  `FlightEditView.scheduleOrAmend` just before the flight, not at the import, and only
+  after reading the fleet again: the server would add a second one. One without a
+  registration isn't registered (the server refuses the flight, as before).
+- **An airport `AirportLookup` doesn't know** is named under the menu until the user picks
+  another (`FlightViewModel.stillMissingAirports`).
+- Moving `FlightRedate` into FlyFunFlight for both apps is a follow-up.
+- **Tests**: `FlightImportTests` (each source, the aircraft match, the re-dating with DST).
+
+## Passengers from a people CSV (#24)
+
+Besides Contacts, the passenger list imports the people CSV that flyfun-forms exports (header
+row, `First Name` and `Last Name` required, any order, any case). **Only those two columns are
+read**: `PassengerCSV.rows(of:keepingColumns:)` skips the characters of every other column as
+it parses, so dates of birth, nationalities and document numbers never become a value that
+could be kept, sent or logged. Forms writes one row per document, so each person is read once.
+`PassengerImportView` previews who is added and who is skipped (same name ignoring case and
+spaces, against the passengers' `formattedName`); each is then sent as a passenger without a
+contact, as one typed by hand. **At most 100 new people at once** (`maxNewPassengers`): a file
+with more is refused whole. Tests: `PassengerImportTests`.
+
 ## State and environment
 
 - **Models are `@Observable`** (Observation, iOS 17+), held by views in `@State`; no
@@ -90,7 +179,7 @@ All in `Source/RemoteService.swift`, one `async throws` method per endpoint
   `init` does no work: screens start loading in `.onAppear`/`.task` (`AirlineViewModel.load`,
   `PassengerViewModel.sync`, `MatchedAirport.start`, `FlightViewModel.suggestNearestAirport`).
 - **The environment** carries what screens share. `FlyFunBoardingApp` creates them once:
-  `AccountModel` (sign-in status, and the service's session store), `DataChanges`,
+  `AccountModel` (sign-in status, and the service's session store), `FlyFunAccount`, `DataChanges`,
   `ErrorReporter`, `\.remoteService` (its own `RemoteService`) and `\.airportLookup`. Views
   read them with `@Environment`, and pass `remote` or `lookup` to the model methods that need
   them; no view uses `RemoteService.shared`, `Settings.shared` or `AirportLookup.shared`.
@@ -127,6 +216,11 @@ or empty.
   rzflight reads the `icao_code` column and finds nothing, without an error, in a file that
   lacks it; `scripts/check_app_resources.py` and `AirportLookupTests.testRealData` (skipped
   without the real files, so in CI) catch that.
+- **The departure is entered with FlyFunFlight's `FlightDateTimeField`** (#24): it edits the
+  instant, opens in the origin's zone (from this lookup, `.task(id:)` on the two codes) and
+  offers UTC and the destination's zone. It adopts the zone only once, so `.id(originZoneId)`
+  starts it again when the origin's zone changes (an import, the swap button). Before 4.0 the date was entered in the phone's zone
+  while the pass shows the origin's.
 - Nothing else opens `airports.db` or the shape file: no `FlyFunBoardingApp.db`, `worker`
   queue, `Airport.find` or `TimeZone.find` any more.
 

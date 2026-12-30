@@ -32,7 +32,9 @@ import Observation
 
 /// One-time value that ties an Apple identity token to this sign-in: Apple gets the hash
 /// (and signs it in the token), our server gets the raw value and compares.
-struct AppleSignInNonce {
+/// Not FlyFunCommon's `AppleSignInNonce`: this one is for the boarding server's own
+/// `airline/create` (hex raw value, as since 3.1).
+struct BoardingAppleNonce {
     let raw : String
     
     /// What to set as `ASAuthorizationAppleIDRequest.nonce`
@@ -66,7 +68,11 @@ final class AccountModel : RemoteSessionStore {
     /// Asks Apple whether the user's Apple ID is still valid for the app
     func validateCredential() {
         let appleProvider = ASAuthorizationAppleIDProvider()
-        if let user = Settings.shared.userIdentifier {
+        if let user = Settings.shared.userIdentifier, user.isEmpty {
+            // an airline made by FlyFun sign-in has no Apple id: its token is the only check,
+            // and the server says when it ends
+            self.status = Settings.shared.currentAirline != nil ? .signedIn : .notSignedIn
+        }else if let user = Settings.shared.userIdentifier {
             appleProvider.getCredentialState(forUserID: user) {
                 credentialState, error in
                 var newStatus : Status = .notSignedIn
@@ -101,6 +107,7 @@ final class AccountModel : RemoteSessionStore {
         let newStatus : Status = (Settings.shared.currentAirline != nil) ? .signedIn : .notSignedIn
         DispatchQueue.main.async {
             self.status = newStatus
+            self.isLinkedToFlyFun = AccountModel.linkedNow()
         }
     }
     
@@ -110,6 +117,14 @@ final class AccountModel : RemoteSessionStore {
     var airlineName : String { Settings.shared.airlineName }
     /// Already has an airline on this device: updated from a version without access token, or session expired
     var isReturning : Bool { Settings.shared.airlineIdentifier != nil }
+    /// The signed in airline is known to be linked to a FlyFun account. Observable: changed
+    /// by `linkedToFlyFun`
+    private(set) var isLinkedToFlyFun : Bool = AccountModel.linkedNow()
+
+    private static func linkedNow() -> Bool {
+        guard let identifier = Settings.shared.airlineIdentifier else { return false }
+        return Settings.shared.flyfunLinkedAirline == identifier
+    }
     /// Apple gives the name only at the first sign in
     func remember(fullName : PersonNameComponents) {
         Settings.shared.userFullName = fullName
@@ -137,5 +152,11 @@ final class AccountModel : RemoteSessionStore {
     func sessionExpired() {
         Settings.shared.sessionExpired()
         self.sessionChanged()
+    }
+    func linkedToFlyFun(airlineIdentifier: String) {
+        Settings.shared.flyfunLinkedAirline = airlineIdentifier
+        DispatchQueue.main.async {
+            self.isLinkedToFlyFun = AccountModel.linkedNow()
+        }
     }
 }

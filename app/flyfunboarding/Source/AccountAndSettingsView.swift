@@ -31,6 +31,8 @@ import OSLog
 
 struct AccountAndSettingsView: View {
     @Environment(AccountModel.self) private var account
+    @Environment(FlyFunAccount.self) private var flyfun
+    @Environment(ErrorReporter.self) private var errors
     @Environment(\.remoteService) private var remote
     @Environment(\.dismiss) var dismiss
     @State private var isPresentingConfirm : Bool = false
@@ -98,6 +100,7 @@ struct AccountAndSettingsView: View {
                             }
                     }.padding()
                 }
+                flyfunSection.padding()
                 Spacer()
                 VStack {
                     Text(String(localized: "You can sign out or delete your airline and all its data. Deleting your data can't be undone.")).multilineTextAlignment(.center)
@@ -137,8 +140,53 @@ struct AccountAndSettingsView: View {
         }
     }
     
+    /// FlyFun (#24): an airline from before 4.0 is connected to the FlyFun account here, so
+    /// that signing in with FlyFun finds it, on this phone and on others
+    @ViewBuilder
+    private var flyfunSection : some View {
+        VStack(spacing: 12) {
+            Text(String(localized: "FlyFun account")).font(.headline)
+            if self.account.isLinkedToFlyFun && self.flyfun.isSignedIn {
+                Text(String(localized: "Your airline is connected to your FlyFun account."))
+                    .multilineTextAlignment(.center)
+            } else if self.flyfun.isSignedIn {
+                Text(String(localized: "Connect your airline to your FlyFun account, so that signing in with FlyFun finds it."))
+                    .multilineTextAlignment(.center)
+                Button(String(localized: "Connect")) {
+                    self.connect()
+                }
+                .buttonStyle(.borderedProminent)
+                Button(String(localized: "Use another FlyFun account")) {
+                    self.flyfun.signOut()
+                }
+                .font(.footnote)
+            } else {
+                Text(String(localized: "Sign in with your FlyFun account to connect your airline to it."))
+                    .multilineTextAlignment(.center)
+                FlyFunSignInView {
+                    if !self.account.isLinkedToFlyFun {
+                        self.connect()
+                    }
+                }
+            }
+        }
+    }
+
+    private func connect() {
+        let signIn = FlyFunSignIn(flyfun: self.flyfun, remote: self.remote)
+        Task { @MainActor in
+            do {
+                try await signIn.linkCurrentAirline()
+            } catch {
+                self.errors.report(error)
+            }
+        }
+    }
+
     func signOut() {
-        // AccountModel, the service's store, shows the sign in screen
+        // AccountModel, the service's store, shows the sign in screen. FlyFun too: signing out
+        // here signs out of this app on this phone
+        self.flyfun.signOut()
         Task { await self.remote.signOut() }
     }
     func update() {

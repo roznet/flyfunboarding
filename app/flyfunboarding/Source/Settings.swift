@@ -25,6 +25,7 @@
 
 
 import Foundation
+import Security
 import RZUtilsSwift
 import OSLog
 
@@ -45,6 +46,7 @@ struct Settings {
         case last_aircraft_ident = "last_aircraft_ident"
         case airline_settings = "airline_settings"
         case access_token = "access_token"
+        case flyfun_linked_airline = "flyfun_linked_airline"
         
     }
   
@@ -75,9 +77,16 @@ struct Settings {
     var airlineIdentifier : String?
     
     /// Issued by the server at sign in, sent with every request
-    @CodableSecureStorage(key: Key.access_token, service: Self.service)
+    /// This device only (issue #24): not in backups, not moved to a new phone. Applied when
+    /// the token is next written; reading finds a token written before too.
+    @CodableSecureStorage(key: Key.access_token, service: Self.service, accessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
     private(set) var accessToken : String?
     
+    /// The airline last seen linked to the FlyFun account on this device (#24): until then the
+    /// account screen offers to connect it
+    @UserStorage(key: Key.flyfun_linked_airline, defaultValue: "")
+    var flyfunLinkedAirline : String
+
     @CodableStorage(key: Key.airline_settings, defaultValue: nil)
     var currentAirlineSettings : Airline.Settings?
         
@@ -121,7 +130,9 @@ struct Settings {
     /// Start a session with what the server returned at sign in.
     mutating func signedIn(session : Airline.Session) {
         self.accessToken = session.token
-        if self.userIdentifier != session.airline.appleIdentifier {
+        // Airlines made by FlyFun sign-in all have "" as Apple id: compare the airline too
+        if self.userIdentifier != session.airline.appleIdentifier
+            || self.airlineIdentifier != session.airline.airlineIdentifier {
             self.userIdentifier = nil
             self.airlineIdentifier = nil
             self.airlinePublicKey = ""

@@ -80,6 +80,12 @@ protocol RemoteSessionStore : AnyObject {
     var airlinePublicKey : String { get set }
     func signedIn(session: Airline.Session)
     func sessionExpired()
+    /// The airline is now known to be linked to the FlyFun account on this device (#24)
+    func linkedToFlyFun(airlineIdentifier: String)
+}
+
+extension RemoteSessionStore {
+    func linkedToFlyFun(airlineIdentifier: String) {}
 }
 
 /// Every call to the boarding server.
@@ -100,11 +106,22 @@ final class RemoteService {
 
     init(baseUrl : URL = Secrets.shared.flyfunApiUrl,
          store : RemoteSessionStore = AccountModel(),
-         session : URLSession = URLSession(configuration: .default)) {
+         session : URLSession = RemoteService.ownSession()) {
         self.baseUrl = baseUrl
         self.store = store
         self.session = session
         Logger.net.info("Connected to \(baseUrl)")
+    }
+
+    /// No cookies at all: the FlyFun cookie's domain (`.flyfun.aero`) covers this server too,
+    /// and `URLSession.shared`, which flyfun-common's sign-in uses, shares the cookie storage
+    /// of a default session
+    static func ownSession() -> URLSession {
+        let configuration = URLSessionConfiguration.default
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        return URLSession(configuration: configuration)
     }
 
     static let decoder : JSONDecoder = {
@@ -129,7 +146,9 @@ final class RemoteService {
         return api.isEmpty ? "airline/\(airlineIdentifier)" : "airline/\(airlineIdentifier)/\(api)"
     }
 
-    private func request(point : String, method : String, body : Encodable? = nil, authorized : Bool = true) throws -> URLRequest {
+    /// `bearer` replaces the session's token, for linking the airline a 3.x install used
+    /// (`FlyFunSignIn`)
+    private func request(point : String, method : String, body : Encodable? = nil, authorized : Bool = true, bearer explicitBearer : String? = nil) throws -> URLRequest {
         guard let url = URL(string: point, relativeTo: self.baseUrl)?.absoluteURL
         else { throw RemoteError.invalidRequest }
 
@@ -145,7 +164,7 @@ final class RemoteService {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         if authorized {
-            guard let bearer = self.store.authorizationBearer
+            guard let bearer = explicitBearer ?? self.store.authorizationBearer
             else { throw RemoteError.notSignedIn }
             request.setValue(bearer, forHTTPHeaderField: "Authorization")
         }
@@ -167,7 +186,8 @@ final class RemoteService {
     }
 
     /// Sends the request, and returns the body of a 200 response
-    private func send(_ request : URLRequest) async throws -> Data {
+    /// `expiresSession: false` for `link`, whose 401 may be about the ticket, not the token
+    private func send(_ request : URLRequest, expiresSession : Bool = true) async throws -> Data {
         let point = request.url?.path.shortenedPoint ?? ""
         let data : Data
         let response : URLResponse
@@ -184,7 +204,7 @@ final class RemoteService {
             // the message is the server's error text: no data from the request
             let message = String(data: data.prefix(200), encoding: .utf8) ?? ""
             Logger.net.error("\(request.httpMethod ?? "") \(point) failed with status \(httpResponse.statusCode) \(message)")
-            if Self.isSessionExpired(status: httpResponse.statusCode,
+            if expiresSession && Self.isSessionExpired(status: httpResponse.statusCode,
                                      request: request,
                                      bearer: self.store.authorizationBearer,
                                      airlineIdentifier: self.store.airlineIdentifier) {
@@ -233,7 +253,7 @@ final class RemoteService {
     /// Create the airline of the Apple user, or get it back if it already exists, and start
     /// the session.
     @discardableResult
-    func signIn(identityToken: String, nonce: AppleSignInNonce, airlineName: String?) async throws -> Airline {
+    func signIn(identityToken: String, nonce: BoardingAppleNonce, airlineName: String?) async throws -> Airline {
         let signIn = Airline.SignIn(identityToken: identityToken, nonce: nonce.raw, airlineName: airlineName)
         let session : Airline.Session = try await self.post("airline/create", signIn, authorized: false)
         guard session.airline.validAirline
@@ -244,6 +264,68 @@ final class RemoteService {
         Logger.net.info("Signed in")
         self.store.signedIn(session: session)
         return session.airline
+    }
+
+    /// FlyFun sign-in (issue #24): the airline of the FlyFun user whose ticket this is, found
+    /// or made by the server. Not started: `FlyFunSignIn` decides, then calls `adopt`.
+    /// No Authorization header: the ticket is the proof, and the FlyFun token never comes here.
+    func flyfunSession(ticket : String, airlineName : String?) async throws -> Airline.Session {
+        let body = Airline.FlyFunSignIn(ticket: ticket, airlineName: airlineName)
+        let session : Airline.Session
+        do {
+            session = try await self.post("airline/flyfun", body, authorized: false)
+        } catch RemoteError.server(status: 404) {
+            // FLYFUN_SIGNIN is off on this server
+            throw FlyFunSignInError.notAvailable
+        }
+        guard session.airline.validAirline else {
+            Logger.net.error("Failed to sign in with FlyFun: invalid airline")
+            throw RemoteError.unexpectedResponse
+        }
+        return session
+    }
+
+    /// Links an airline to the FlyFun user of the ticket, with that airline's own `ffb_` token
+    func link(airlineIdentifier : String, token : String, ticket : String) async throws -> Airline {
+        let request = try self.request(point: "airline/\(airlineIdentifier)/link", method: "POST",
+                                       body: Airline.Link(ticket: ticket), bearer: "Bearer \(token)")
+        do {
+            let airline : Airline = try self.decode(try await self.send(request, expiresSession: false), point: "airline/link")
+            self.store.linkedToFlyFun(airlineIdentifier: airlineIdentifier)
+            return airline
+        } catch RemoteError.server(let status) where status == 401 || status == 404 {
+            // 401 is a refused ticket or token, 404 FLYFUN_SIGNIN off or the airline gone: only
+            // forget the token once the airline itself refuses it
+            if try await self.tokenWorks(airlineIdentifier: airlineIdentifier, token: token) {
+                throw status == 401 ? FlyFunSignInError.ticketRefused : FlyFunSignInError.notAvailable
+            }
+            if self.store.authorizationBearer == "Bearer \(token)" {
+                self.store.sessionExpired()
+            }
+            throw FlyFunSignInError.oldTokenRefused
+        } catch RemoteError.server(status: 409) {
+            throw FlyFunSignInError.linkedElsewhere
+        }
+    }
+
+    /// Whether the airline accepts this token (GET of the airline, nothing changed)
+    private func tokenWorks(airlineIdentifier : String, token : String) async throws -> Bool {
+        let request = try self.request(point: "airline/\(airlineIdentifier)", method: "GET", bearer: "Bearer \(token)")
+        do {
+            _ = try await self.send(request, expiresSession: false)
+            return true
+        } catch RemoteError.server(status: 401), RemoteError.server(status: 404) {
+            return false
+        }
+    }
+
+    /// Start the session `FlyFunSignIn` chose
+    func adopt(session : Airline.Session) {
+        Logger.net.info("Signed in with FlyFun")
+        self.store.signedIn(session: session)
+        if let identifier = session.airline.airlineIdentifier {
+            self.store.linkedToFlyFun(airlineIdentifier: identifier)
+        }
     }
 
     @discardableResult
