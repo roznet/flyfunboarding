@@ -152,7 +152,8 @@ writes one into the form. The "Start from" menu of a new flight offers:
   never touched. Once a draft is in, the nearest-airport guess no longer overwrites it.
 - **Aircraft**: the fleet is read at each import; registrations match ignoring case, spaces and
   dashes (`AircraftMatch`). No match gives a new `Aircraft` without identifier, registered by
-  `FlightEditView.scheduleOrAmend` just before the flight, not at the import. One without a
+  `FlightEditView.scheduleOrAmend` just before the flight, not at the import, and only
+  after reading the fleet again: the server would add a second one. One without a
   registration isn't registered (the server refuses the flight, as before).
 - **An airport `AirportLookup` doesn't know** is named under the menu until the user picks
   another (`FlightViewModel.stillMissingAirports`).
