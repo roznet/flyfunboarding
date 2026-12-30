@@ -930,6 +930,26 @@
           }
         }
       }
+    },
+    "This phone has the airline %@, which isn't connected to your FlyFun account. If it is yours, connect it to keep its flights and passengers. Or start fresh with the airline of your FlyFun account.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce téléphone a la compagnie %@, qui n'est pas reliée à votre compte FlyFun. Si c'est la vôtre, reliez-la pour garder ses vols et ses passagers. Ou repartez avec la compagnie de votre compte FlyFun."
+          }
+        }
+      }
+    },
+    "FlyFun didn't accept the sign-in. If you used a code, check it or ask for a new one.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FlyFun n'a pas accepté la connexion. Si vous avez utilisé un code, vérifiez-le ou demandez-en un nouveau."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -46,7 +46,11 @@ struct FlyFunSignInView: View {
                 case .success(let authorization):
                     guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
                           let nonce = self.nonce
-                    else { return }
+                    else {
+                        Logger.app.error("No credential or nonce for FlyFun's Sign in with Apple")
+                        self.errors.report(FlyFunSignInError.signInRefused)
+                        return
+                    }
                     self.run { try await self.flyfun.signIn(apple: credential, nonce: nonce) }
                 case .failure(let error):
                     if (error as? ASAuthorizationError)?.code != .canceled {
@@ -117,7 +121,7 @@ struct FlyFunSignInView: View {
                 // a closed Google sheet is a choice, not an error
                 if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin
                     || (error as? URLError)?.code == .cancelled { return }
-                self.errors.report(error)
+                self.errors.report(FlyFunSignInError.forUser(error))
             }
         }
     }

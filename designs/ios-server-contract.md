@@ -24,9 +24,12 @@ var flyfunPagesUrl: URL {
 ```json
 {
     "flyfun_base_url": "https://boarding.flyfun.aero",
-    "flyfun_api_version": "v1"
+    "flyfun_api_version": "v1",
+    "flyfun_weather_url": "https://weather.flyfun.aero"
 }
 ```
+
+`flyfun_weather_url` is FlyFun Weather, for FlyFun sign-in, tickets and flight import only (the value above is the default when missing). On the simulator `flyfun_base_url_simulator` and `flyfun_weather_url_simulator` come first. Google sign-in comes back to the app through the `flyfunboarding://` scheme of `Info.plist`.
 
 ### URL Building (`RemoteService.swift`)
 
@@ -309,4 +312,4 @@ Verification via `POST ticket/verify` checks both the hash (using shared SECRET)
 2. In `server/`: `uvicorn app.main:app --port 8443 --ssl-certfile ... --ssl-keyfile ...`
 3. `TEST_RUNNER_FFB_CONTRACT=1 xcodebuild test -project flyfunboarding.xcodeproj -scheme flyfunboarding -destination 'platform=iOS Simulator,name=...'`
 
-It creates an airline with the legacy sign-in and deletes it at the end, so `LEGACY_AUTH_UNTIL` must be empty or in the future on that server.
+It creates an airline with the legacy sign-in and deletes it at the end, so `LEGACY_AUTH_UNTIL` must be empty or in the future on that server. For the two FlyFun calls it sends a made-up ticket and checks the refusal: a real one needs weather.

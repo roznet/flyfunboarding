@@ -45,6 +45,8 @@ struct InitialSigninView: View {
     enum Step : Equatable {
         /// Sign in to FlyFun, or wait for the airline once signed in
         case flyfun
+        /// This device still has another airline: connect it to the FlyFun account?
+        case oldAirlineToConnect
         /// FlyFun found another airline than this device's, and only Apple can find it
         case oldAirlineNeedsApple
         /// The airline of this device is linked to another FlyFun account
@@ -75,6 +77,8 @@ struct InitialSigninView: View {
                 switch step {
                 case .flyfun:
                     flyfunStep
+                case .oldAirlineToConnect:
+                    connectStep
                 case .oldAirlineNeedsApple:
                     oldAirlineStep(String(localized: "We couldn't find the flights of this phone in your FlyFun account. Sign in with Apple to find your old flights, or start fresh with an empty airline."))
                 case .oldAirlineLinkedElsewhere:
@@ -94,8 +98,9 @@ struct InitialSigninView: View {
         }
         .task {
             // a FlyFun account is already on this device: the airline's session ended (90 days,
-            // signed out everywhere), get a new one without asking
-            if self.flyfun.isSignedIn && !self.triedSavedAccount && self.step == .flyfun {
+            // signed out everywhere), get a new one without asking. Only for an airline this
+            // device had: signing in can make a new airline, which takes a tap
+            if self.isReturning && self.flyfun.isSignedIn && !self.triedSavedAccount && self.step == .flyfun {
                 self.triedSavedAccount = true
                 await self.signInToAirline()
             }
@@ -131,6 +136,26 @@ struct InitialSigninView: View {
             self.step = .appleOnly
         }
         .font(.footnote)
+    }
+
+    private var connectStep : some View {
+        VStack(spacing: 16) {
+            Text(String(localized: "This phone has the airline \(self.account.airlineName), which isn't connected to your FlyFun account. If it is yours, connect it to keep its flights and passengers. Or start fresh with the airline of your FlyFun account."))
+                .multilineTextAlignment(.center)
+            Button(String(localized: "Connect")) {
+                guard let found = self.found else { return }
+                Task {
+                    await self.follow { try await self.signIn.connectOldAirline(found: found) }
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            Button(String(localized: "Start fresh")) {
+                if let found = self.found {
+                    self.signIn.startFresh(with: found)
+                }
+            }
+            .buttonStyle(.bordered)
+        }
     }
 
     private func oldAirlineStep(_ explanation : String) -> some View {
@@ -182,13 +207,21 @@ struct InitialSigninView: View {
     // MARK: - FlyFun
 
     private func signInToAirline() async {
+        let name = Airline.nameToSend(typed: self.airlineName, suggested: self.account.airlineName)
+        await self.follow { try await self.signIn.signIn(airlineName: name) }
+    }
+
+    /// Shows the step that goes with the outcome
+    private func follow(_ operation : () async throws -> FlyFunSignIn.Outcome) async {
         self.working = true
         defer { self.working = false }
         do {
-            let name = Airline.nameToSend(typed: self.airlineName, suggested: self.account.airlineName)
-            switch try await self.signIn.signIn(airlineName: name) {
+            switch try await operation() {
             case .signedIn:
                 break // AccountModel shows the airline
+            case .oldAirlineToConnect(let found):
+                self.found = found
+                self.step = .oldAirlineToConnect
             case .oldAirlineNeedsApple(let found):
                 self.found = found
                 self.step = .oldAirlineNeedsApple

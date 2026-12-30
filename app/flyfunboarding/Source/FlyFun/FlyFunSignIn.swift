@@ -24,6 +24,14 @@ enum FlyFunSignInError : LocalizedError, Equatable {
     case ticketRefused
     /// The airline refused the token this device kept for it
     case oldTokenRefused
+    /// FlyFun refused the sign-in itself: a wrong or old code, an Apple token it doesn't take
+    case signInRefused
+
+    /// flyfun-common's sign-in throws bare `URLError`s, whose messages mean nothing here
+    static func forUser(_ error : Error) -> Error {
+        guard let urlError = error as? URLError else { return error }
+        return urlError.code == .userAuthenticationRequired ? FlyFunSignInError.signInRefused : FlyFunSignInError.unreachable
+    }
 
     var errorDescription: String? {
         switch self {
@@ -41,6 +49,8 @@ enum FlyFunSignInError : LocalizedError, Equatable {
             return String(localized: "FlyFun sign-in was refused. Nothing changed, please try again.")
         case .oldTokenRefused:
             return String(localized: "Your session has ended. Please sign in again.")
+        case .signInRefused:
+            return String(localized: "FlyFun didn't accept the sign-in. If you used a code, check it or ask for a new one.")
         }
     }
 }
@@ -69,6 +79,10 @@ struct FlyFunSignIn {
     enum Outcome {
         /// The airline's session is started
         case signedIn(Airline)
+        /// The device still holds the token of another airline. Asked, never linked silently:
+        /// the token proves the airline, not that it belongs to whoever signed in to FlyFun
+        /// (a phone handed over). Then `connectOldAirline` or `startFresh`.
+        case oldAirlineToConnect(found: Airline.Session)
         /// FlyFun found or made an airline that isn't the one this device used, and the old
         /// one can't be linked with what the device holds (3.0: no token). The screen offers
         /// "Sign in with Apple to find your old flights" and "Start fresh" (`startFresh`).
@@ -81,10 +95,8 @@ struct FlyFunSignIn {
     /// Sign in to the boarding server with the FlyFun account (the sign in screen).
     ///
     /// The server gives the airline linked to the FlyFun user, or for an Apple account the
-    /// Apple airline, or a new one. When that isn't the airline this device used and the
-    /// device still holds that airline's token, the old airline is linked to the FlyFun user
-    /// and kept: the server then deletes the new, empty one. The old token is replaced only
-    /// once the link worked (it is the device's only way back to its data).
+    /// Apple airline, or a new one. When that isn't the airline this device used, nothing is
+    /// started and the old token is kept: the user chooses what happens with the old airline.
     func signIn(device : DeviceAirline = .current, airlineName : String? = nil) async throws -> Outcome {
         let found = try await self.remote.flyfunSession(ticket: try await self.flyfun.boardingTicket(),
                                                        airlineName: airlineName)
@@ -94,10 +106,19 @@ struct FlyFunSignIn {
             self.remote.adopt(session: found)
             return .signedIn(found.airline)
         }
-        guard let oldToken = device.token else {
+        guard device.token != nil else {
             Logger.app.info("Airline on this device not found by FlyFun, and no token to link it")
             return .oldAirlineNeedsApple(found: found)
         }
+        return .oldAirlineToConnect(found: found)
+    }
+
+    /// After `oldAirlineToConnect`, when the user says the airline is theirs: links it to the
+    /// FlyFun user and keeps it. The server then deletes the new, empty one. The old token is
+    /// never dropped before the link worked (it is the device's only way back to its data).
+    func connectOldAirline(device : DeviceAirline = .current, found : Airline.Session) async throws -> Outcome {
+        guard let old = device.airlineIdentifier, let oldToken = device.token
+        else { return .oldAirlineNeedsApple(found: found) }
         do {
             let airline = try await self.remote.link(airlineIdentifier: old, token: oldToken,
                                                      ticket: try await self.flyfun.boardingTicket())
