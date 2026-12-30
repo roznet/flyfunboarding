@@ -95,7 +95,8 @@ main has moved ahead, warn and **offer** to rebase the PR branch first. Do not a
 
 ## Step 3 — Triage
 
-Classify every finding, and any failed `Server tests` or `iOS build` check. **Be strict about
+Classify every finding, and any failed `Server tests` or `iOS build` check (only `claude/**`
+branches get an `iOS build`: none on another branch is normal, not pending). **Be strict about
 what counts as a blocker**: only correctness/logic/security/data-loss issues and clear
 design-intent violations block a merge.
 

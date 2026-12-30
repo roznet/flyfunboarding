@@ -53,8 +53,8 @@ CI: `server-tests.yml` runs the server's suite on PRs and `main`. `ios-build.yml
 compiles the app and its tests, on pushes to cloud branches (`claude/**`) touching `app/`
 outside `app/appstore/`: no test runs there. The unit tests run on the Mac before a merge and
 a release, and nightly on `main` (`ios-nightly.yml`, not the contract test), which opens no
-issue when red: check its last run when reporting status or releasing. The review bot only
-reads code.
+issue when red: when reporting status or releasing, check that its last run is green and recent
+(GitHub turns the schedule off after 60 days without activity). The review bot only reads code.
 
 ## Things that bite
 
