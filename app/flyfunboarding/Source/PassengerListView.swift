@@ -102,8 +102,12 @@ struct PassengerListView: View {
             // compared with the passengers on the server now, not the list as last loaded
             ErrorReporter.run {
                 let existing = try await self.remote.retrievePassengerList()
-                self.importPreview = IdentifiedPreview(preview: PassengerCSV.preview(
-                    names, existingNames: existing.map { $0.formattedName }))
+                do {
+                    self.importPreview = IdentifiedPreview(preview: try PassengerCSV.preview(
+                        names, existingNames: existing.map { $0.formattedName }))
+                } catch {
+                    self.importError = error.localizedDescription
+                }
             }
         } catch {
             self.importError = error.localizedDescription
