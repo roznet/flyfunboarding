@@ -911,6 +911,16 @@
         }
       }
     },
+    "The file has no First Name and Last Name columns.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier n'a pas de colonnes First Name et Last Name."
+          }
+        }
+      }
+    },
     "The file is empty.": {
       "localizations": {
         "fr": {
