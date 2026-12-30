@@ -300,6 +300,19 @@ final class FlyFunSignInTests : XCTestCase {
         XCTAssertTrue(requests("/airline/flyfun").isEmpty)
     }
 
+    func testWeatherFailingIsReadable() async {
+        for status in [500, 429] {
+            FakeServer.answer("POST /auth/app-ticket", status, json: Data("{\"detail\": \"oops\"}".utf8))
+            do {
+                _ = try await flyfun.boardingTicket()
+                XCTFail("did not throw")
+            } catch {
+                XCTAssertEqual(error as? FlyFunSignInError, .unreachable, "\(status)")
+            }
+        }
+        XCTAssertTrue(flyfun.isSignedIn)
+    }
+
     func testA401FromWeatherSignsOutOfFlyFunOnly() async {
         FakeServer.answer("POST /auth/app-ticket", 401, json: Data("{\"detail\": \"expired\"}".utf8))
         do {

@@ -105,7 +105,9 @@ final class FlyFunAccount {
             throw FlyFunSignInError.notAvailable
         } catch FlyFunAPIError.forbidden {
             throw FlyFunSignInError.flyFunAccountRefused
-        } catch FlyFunAPIError.networkError {
+        } catch let error as FlyFunAPIError {
+            // no network, or weather failing (5xx, too many tries)
+            Logger.app.error("No ticket from FlyFun: \(error)")
             throw FlyFunSignInError.unreachable
         }
     }

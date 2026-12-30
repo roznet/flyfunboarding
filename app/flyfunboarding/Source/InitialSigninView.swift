@@ -102,7 +102,7 @@ struct InitialSigninView: View {
             // device had: signing in can make a new airline, which takes a tap
             if self.isReturning && self.flyfun.isSignedIn && !self.triedSavedAccount && self.step == .flyfun {
                 self.triedSavedAccount = true
-                await self.signInToAirline()
+                await self.signInToAirline(automatic: true)
             }
         }
     }
@@ -206,17 +206,26 @@ struct InitialSigninView: View {
 
     // MARK: - FlyFun
 
-    private func signInToAirline() async {
+    /// `automatic`: nobody tapped, so a FlyFun account that has ended just shows the sign-in
+    private func signInToAirline(automatic : Bool = false) async {
         let name = Airline.nameToSend(typed: self.airlineName, suggested: self.account.airlineName)
-        await self.follow { try await self.signIn.signIn(airlineName: name) }
+        await self.follow {
+            do {
+                return try await self.signIn.signIn(airlineName: name)
+            } catch FlyFunSignInError.notSignedInToFlyFun where automatic {
+                return nil
+            }
+        }
     }
 
     /// Shows the step that goes with the outcome
-    private func follow(_ operation : () async throws -> FlyFunSignIn.Outcome) async {
+    private func follow(_ operation : () async throws -> FlyFunSignIn.Outcome?) async {
         self.working = true
         defer { self.working = false }
         do {
             switch try await operation() {
+            case nil:
+                break // back to the FlyFun sign-in
             case .signedIn:
                 break // AccountModel shows the airline
             case .oldAirlineToConnect(let found):
