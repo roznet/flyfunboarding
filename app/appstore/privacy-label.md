@@ -21,7 +21,7 @@ FlyFun Weather server counts too, not only the boarding server.
   never the address book (Apple's "Contacts" type is the address book).
 - Location: the nearest airport is found on the device.
 - Usage data, diagnostics, purchases, financial, health, sensitive info, browsing or search
-  history: none. The server's request log (IP address, time, address with identifiers taken
+  history: none. The server's request log (IP address, time, browser or app, address with identifiers taken
   out) is not a label category when it is only used to run and protect the service.
 
 **Data not linked to you / used for tracking:** none.
