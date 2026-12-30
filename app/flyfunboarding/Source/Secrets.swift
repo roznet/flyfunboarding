@@ -50,6 +50,17 @@ extension Secrets {
         return URL(string: "\(flyfunBaseUrlString)/pages/")!
     }
 
+    /// FlyFun Weather, where the app signs in to FlyFun (#24). Only FlyFun sign-in, tickets
+    /// and flight import go there, through `FlyFunAccount`; never a boarding call.
+    public var flyfunWeatherUrl : URL {
+        #if targetEnvironment(simulator)
+        let string = self["flyfun_weather_url_simulator"] ?? self["flyfun_weather_url"]
+        #else
+        let string = self["flyfun_weather_url"]
+        #endif
+        return URL(string: string ?? "https://weather.flyfun.aero")!
+    }
+
     // Legacy accessor for compatibility during migration
     public var flyfunBaseUrl : URL {
         return flyfunApiUrl

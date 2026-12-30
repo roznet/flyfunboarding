@@ -647,8 +647,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/roznet/flyfun-common";
 			requirement = {
-				kind = exactVersion;
-				version = 0.6.20;
+				kind = revision;
+				revision = 192a2545799327ac4d6c8689cc8c9ddc38054c02;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

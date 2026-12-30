@@ -33,6 +33,8 @@ import AuthenticationServices
 struct FlyFunBoardingApp: App {
     @State private var account : AccountModel
     @State private var changes = DataChanges()
+    /// The FlyFun account on this device, on the weather server (#24)
+    @State private var flyfun : FlyFunAccount
     private let remote : RemoteService
     
     init() {
@@ -43,6 +45,7 @@ struct FlyFunBoardingApp: App {
         account.validateCredential()
         self._account = State(initialValue: account)
         self.remote = RemoteService(store: account)
+        self._flyfun = State(initialValue: FlyFunAccount())
     }
     
     var body: some Scene {
@@ -50,6 +53,7 @@ struct FlyFunBoardingApp: App {
             MainView()
                 .environment(account)
                 .environment(changes)
+                .environment(flyfun)
                 .environment(ErrorReporter.shared)
                 .environment(\.remoteService, remote)
                 .environment(\.airportLookup, AirportLookup.shared)
