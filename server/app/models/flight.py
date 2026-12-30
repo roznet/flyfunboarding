@@ -71,6 +71,7 @@ class Flight(BaseJsonModel):
         
         Matches PHP: Flight->formatScheduledDepartureDate()
         Returns: 'D M d, H:i' format (e.g., 'Wed Jun 19, 08:00')
+        in the origin's time zone, with the zone only in the hour that clocks going back repeat.
         """
         from datetime import timezone
         from zoneinfo import ZoneInfo
@@ -90,5 +91,10 @@ class Flight(BaseJsonModel):
                 pass
         
         # Format: 'D M d, H:i' (e.g., 'Wed Jun 19, 08:00')
-        return date_to_display.strftime('%a %b %d, %H:%M')
+        text = date_to_display.strftime('%a %b %d, %H:%M')
+        # The hour that comes twice when clocks go back: say which one, e.g. '01:30 EDT'
+        other = date_to_display.replace(fold=1 - date_to_display.fold)
+        if other.utcoffset() != date_to_display.utcoffset():
+            text += date_to_display.strftime(' %Z')
+        return text
 
