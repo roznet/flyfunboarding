@@ -441,6 +441,16 @@
         }
       }
     },
+    "FlyFun didn't accept the sign-in. If you used a code, check it or ask for a new one.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FlyFun n'a pas accepté la connexion. Si vous avez utilisé un code, vérifiez-le ou demandez-en un nouveau."
+          }
+        }
+      }
+    },
     "FlyFun sign-in was refused. Nothing changed, please try again.": {
       "localizations": {
         "fr": {
@@ -901,6 +911,17 @@
         }
       }
     },
+    "The file has %lld new passengers. You can import up to %lld at once.": {
+      "comment": "CSV import: too many people",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier contient %lld nouveaux passagers. Vous pouvez en importer %lld au maximum à la fois."
+          }
+        }
+      }
+    },
     "The file has no %@ column.": {
       "localizations": {
         "fr": {
@@ -987,6 +1008,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Les vols de cet avion et leurs billets seront aussi supprimés."
+          }
+        }
+      }
+    },
+    "This phone has the airline %@, which isn't connected to your FlyFun account. If it is yours, connect it to keep its flights and passengers. Or start fresh with the airline of your FlyFun account.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce téléphone a la compagnie %@, qui n'est pas reliée à votre compte FlyFun. Si c'est la vôtre, reliez-la pour garder ses vols et ses passagers. Ou repartez avec la compagnie de votre compte FlyFun."
           }
         }
       }
@@ -1137,26 +1168,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Votre session a expiré. Veuillez vous reconnecter."
-          }
-        }
-      }
-    },
-    "This phone has the airline %@, which isn't connected to your FlyFun account. If it is yours, connect it to keep its flights and passengers. Or start fresh with the airline of your FlyFun account.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ce téléphone a la compagnie %@, qui n'est pas reliée à votre compte FlyFun. Si c'est la vôtre, reliez-la pour garder ses vols et ses passagers. Ou repartez avec la compagnie de votre compte FlyFun."
-          }
-        }
-      }
-    },
-    "FlyFun didn't accept the sign-in. If you used a code, check it or ask for a new one.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "FlyFun n'a pas accepté la connexion. Si vous avez utilisé un code, vérifiez-le ou demandez-en un nouveau."
           }
         }
       }

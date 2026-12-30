@@ -169,7 +169,8 @@ it parses, so dates of birth, nationalities and document numbers never become a 
 could be kept, sent or logged. Forms writes one row per document, so each person is read once.
 `PassengerImportView` previews who is added and who is skipped (same name ignoring case and
 spaces, against the passengers' `formattedName`); each is then sent as a passenger without a
-contact, as one typed by hand. Tests: `PassengerImportTests`.
+contact, as one typed by hand. **At most 100 new people at once** (`maxNewPassengers`): a file
+with more is refused whole. Tests: `PassengerImportTests`.
 
 ## State and environment
 

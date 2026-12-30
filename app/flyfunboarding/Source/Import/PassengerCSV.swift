@@ -41,6 +41,8 @@ enum PassengerCSV {
         case notText
         case noHeader
         case missingColumns([String])
+        /// More new people than `maxNewPassengers`
+        case tooMany(Int)
 
         var errorDescription: String? {
             switch self {
@@ -54,9 +56,15 @@ enum PassengerCSV {
                 }
                 let name = columns.first ?? ""
                 return String(localized: "The file has no \(name) column.", comment: "CSV import: missing column name")
+            case .tooMany(let count):
+                return String(localized: "The file has \(count) new passengers. You can import up to \(PassengerCSV.maxNewPassengers) at once.", comment: "CSV import: too many people")
             }
         }
     }
+
+    /// The most people one import may add. A file with more is refused, not cut: the user
+    /// would not know who is missing.
+    static let maxNewPassengers = 100
 
     static let firstNameColumn = "first name"
     static let lastNameColumn = "last name"
@@ -98,7 +106,8 @@ enum PassengerCSV {
         let existing : [ImportedName]
     }
 
-    static func preview(_ names: [ImportedName], existingNames: [String]) -> Preview {
+    /// Throws `tooMany` past `maxNewPassengers`; people already there don't count.
+    static func preview(_ names: [ImportedName], existingNames: [String]) throws -> Preview {
         let known = Set(existingNames.map(ImportedName.normalized))
         var new : [ImportedName] = []
         var existing : [ImportedName] = []
@@ -109,6 +118,7 @@ enum PassengerCSV {
                 new.append(name)
             }
         }
+        if new.count > Self.maxNewPassengers { throw ImportError.tooMany(new.count) }
         return Preview(new: new, existing: existing)
     }
 

@@ -79,10 +79,23 @@ final class PassengerCSVTests: XCTestCase {
     }
 
     func testPreviewSkipsPeopleAlreadyThere() throws {
-        let preview = PassengerCSV.preview(try names(Self.formsExport),
+        let preview = try PassengerCSV.preview(try names(Self.formsExport),
                                            existingNames: ["  jane   SAMPLE ", "Someone Else"])
         XCTAssertEqual(preview.new, [ImportedName(firstName: "John", lastName: "Example")])
         XCTAssertEqual(preview.existing, [ImportedName(firstName: "Jane", lastName: "Sample")])
+    }
+
+    /// At most 100 new people at once; those already there don't count
+    func testTooManyPeopleAreRefused() throws {
+        let people = (1...101).map { ImportedName(firstName: "Ann", lastName: "Sample\($0)") }
+        XCTAssertEqual(PassengerCSV.maxNewPassengers, 100)
+        XCTAssertThrowsError(try PassengerCSV.preview(people, existingNames: [])) {
+            XCTAssertEqual($0 as? PassengerCSV.ImportError, .tooMany(101))
+            XCTAssertTrue($0.localizedDescription.contains("101") && $0.localizedDescription.contains("100"))
+        }
+        let preview = try PassengerCSV.preview(people, existingNames: ["Ann Sample7"])
+        XCTAssertEqual(preview.new.count, 100)
+        XCTAssertEqual(preview.existing.count, 1)
     }
 
     /// The parser skips the other columns as it reads: their text never becomes a field
