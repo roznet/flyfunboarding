@@ -121,12 +121,62 @@
         }
       }
     },
+    "Code from the email": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code reçu par e-mail"
+          }
+        }
+      }
+    },
+    "Connect": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relier"
+          }
+        }
+      }
+    },
+    "Connect your airline to your FlyFun account, so that signing in with FlyFun finds it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reliez votre compagnie à votre compte FlyFun, pour la retrouver en vous connectant avec FlyFun."
+          }
+        }
+      }
+    },
     "Contact": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Contact"
+          }
+        }
+      }
+    },
+    "Continue": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuer"
+          }
+        }
+      }
+    },
+    "Continue with Google": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuer avec Google"
           }
         }
       }
@@ -251,6 +301,26 @@
         }
       }
     },
+    "Email": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-mail"
+          }
+        }
+      }
+    },
+    "Email me a code": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "M'envoyer un code par e-mail"
+          }
+        }
+      }
+    },
     "Enter a name to enable sign in": {
       "localizations": {
         "fr": {
@@ -281,12 +351,32 @@
         }
       }
     },
+    "FlyFun account": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compte FlyFun"
+          }
+        }
+      }
+    },
     "Gate": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Porte"
+          }
+        }
+      }
+    },
+    "Give your Airline a name, and sign in with your FlyFun account.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Donnez un nom à votre compagnie, et connectez-vous avec votre compte FlyFun."
           }
         }
       }
@@ -511,12 +601,62 @@
         }
       }
     },
+    "Sign in to FlyFun first.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectez-vous d'abord à FlyFun."
+          }
+        }
+      }
+    },
     "Sign in to your airline first.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Connectez-vous d'abord à votre compagnie."
+          }
+        }
+      }
+    },
+    "Sign in with the code": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se connecter avec le code"
+          }
+        }
+      }
+    },
+    "Sign in with your FlyFun account to connect your airline to it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectez-vous avec votre compte FlyFun pour y relier votre compagnie."
+          }
+        }
+      }
+    },
+    "Signing in another way, for example Google instead of Apple, usually means another, empty account.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se connecter autrement, par exemple avec Google au lieu d'Apple, donne en général un autre compte, vide."
+          }
+        }
+      }
+    },
+    "Signing in with FlyFun isn't available yet. Use Sign in with Apple for now.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La connexion avec FlyFun n'est pas encore disponible. Utilisez Se connecter avec Apple pour l'instant."
           }
         }
       }
@@ -541,12 +681,32 @@
         }
       }
     },
+    "Start fresh": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repartir de zéro"
+          }
+        }
+      }
+    },
     "Text Color": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Couleur du texte"
+          }
+        }
+      }
+    },
+    "The airline of this phone is connected to another FlyFun account. Sign in with Apple to keep using it here, or start fresh with an empty airline in this FlyFun account.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La compagnie de ce téléphone est reliée à un autre compte FlyFun. Connectez-vous avec Apple pour continuer à l'utiliser ici, ou repartez de zéro avec une compagnie vide dans ce compte FlyFun."
           }
         }
       }
@@ -577,6 +737,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "La réponse du serveur est illisible."
+          }
+        }
+      }
+    },
+    "This airline is already connected to another FlyFun account, or this FlyFun account already has another airline with data.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette compagnie est déjà reliée à un autre compte FlyFun, ou ce compte FlyFun a déjà une autre compagnie avec des données."
           }
         }
       }
@@ -631,12 +801,42 @@
         }
       }
     },
+    "Use another FlyFun account": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser un autre compte FlyFun"
+          }
+        }
+      }
+    },
+    "Use the same sign-in as FlyFun Weather.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilisez la même connexion que FlyFun Weather."
+          }
+        }
+      }
+    },
     "Valid Ticket": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Billet valable"
+          }
+        }
+      }
+    },
+    "We couldn't find the flights of this phone in your FlyFun account. Sign in with Apple to find your old flights, or start fresh with an empty airline.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nous n'avons pas trouvé les vols de ce téléphone dans votre compte FlyFun. Connectez-vous avec Apple pour retrouver vos anciens vols, ou repartez de zéro avec une compagnie vide."
           }
         }
       }
@@ -667,6 +867,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vous pouvez vous déconnecter ou supprimer votre compagnie et toutes ses données. La suppression est définitive."
+          }
+        }
+      }
+    },
+    "Your FlyFun account can't be used at the moment.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre compte FlyFun ne peut pas être utilisé pour le moment."
+          }
+        }
+      }
+    },
+    "Your airline is connected to your FlyFun account.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre compagnie est reliée à votre compte FlyFun."
           }
         }
       }
