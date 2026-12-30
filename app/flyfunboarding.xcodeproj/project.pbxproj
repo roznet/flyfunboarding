@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		42B0A2300000000000000012 /* FlyFunCommon in Frameworks */ = {isa = PBXBuildFile; productRef = 42B0A2300000000000000011 /* FlyFunCommon */; };
+		42B0A2300000000000000014 /* FlyFunFlight in Frameworks */ = {isa = PBXBuildFile; productRef = 42B0A2300000000000000013 /* FlyFunFlight */; };
 		4207276229D767C000D966CA /* RZUtils in Frameworks */ = {isa = PBXBuildFile; productRef = 4207276129D767C000D966CA /* RZUtils */; };
 		4207276429D767D400D966CA /* RZData in Frameworks */ = {isa = PBXBuildFile; productRef = 4207276329D767D400D966CA /* RZData */; };
 		4207276629D767D400D966CA /* RZUtilsSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 4207276529D767D400D966CA /* RZUtilsSwift */; };
@@ -92,6 +93,7 @@
 				4208E4C529BE5CB300E2A5FC /* KDTree in Frameworks */,
 				4207277729D80A9100D966CA /* CodeScanner in Frameworks */,
 				42B0A2300000000000000012 /* FlyFunCommon in Frameworks */,
+				42B0A2300000000000000014 /* FlyFunFlight in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -163,6 +165,7 @@
 				4207277629D80A9100D966CA /* CodeScanner */,
 				42A093DF2AB60D9E0021F322 /* RZUtilsSwiftUI */,
 				42B0A2300000000000000011 /* FlyFunCommon */,
+				42B0A2300000000000000013 /* FlyFunFlight */,
 			);
 			productName = flyfunboarding;
 			productReference = 4269B3E229BBC84C009891C6 /* flyfunboarding.app */;
@@ -742,6 +745,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 42B0A2300000000000000010 /* XCRemoteSwiftPackageReference "flyfun-common" */;
 			productName = FlyFunCommon;
+		};
+		42B0A2300000000000000013 /* FlyFunFlight */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 42B0A2300000000000000010 /* XCRemoteSwiftPackageReference "flyfun-common" */;
+			productName = FlyFunFlight;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
