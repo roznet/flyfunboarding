@@ -31,15 +31,28 @@ import AuthenticationServices
 
 @main
 struct FlyFunBoardingApp: App {
+    @State private var account : AccountModel
+    @State private var changes = DataChanges()
+    private let remote : RemoteService
+    
     init() {
         Secrets.shared = Secrets(url: Bundle.main.url(forResource: "secrets", withExtension: "json"))
         // start loading the airports and time zones now: lookups wait for it
         _ = AirportLookup.shared
+        let account = AccountModel()
+        account.validateCredential()
+        self._account = State(initialValue: account)
+        self.remote = RemoteService(store: account)
     }
     
     var body: some Scene {
         WindowGroup {
             MainView()
+                .environment(account)
+                .environment(changes)
+                .environment(ErrorReporter.shared)
+                .environment(\.remoteService, remote)
+                .environment(\.airportLookup, AirportLookup.shared)
         }
     }
     

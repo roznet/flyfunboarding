@@ -29,8 +29,9 @@ import Foundation
 import SwiftUI
 import Contacts
 
-class PassengerListViewModel : ObservableObject {
-    @Published var passengers : [Passenger] = []
+@Observable
+final class PassengerListViewModel {
+    var passengers : [Passenger] = []
     var syncWithRemote : Bool = true
     
     init(passengers : [Passenger], syncWithRemote: Bool = true) {
@@ -38,19 +39,19 @@ class PassengerListViewModel : ObservableObject {
         self.syncWithRemote = syncWithRemote
     }
 
-    func retrievePassengers() {
+    func retrievePassengers(remote : RemoteService) {
         if self.syncWithRemote {
             ErrorReporter.run {
-                let passengers = try await RemoteService.shared.retrievePassengerList()
+                let passengers = try await remote.retrievePassengerList()
                 self.passengers = passengers.sorted(by: { $0.moreRecent(than: $1) })
             }
         }
     }
     
-    func add(passenger: Passenger, completion: @escaping (Passenger?) -> Void) {
+    func add(passenger: Passenger, remote : RemoteService, completion: @escaping (Passenger?) -> Void) {
         ErrorReporter.run {
-            defer { self.retrievePassengers() }
-            completion(try await RemoteService.shared.registerPassenger(passenger: passenger))
+            defer { self.retrievePassengers(remote: remote) }
+            completion(try await remote.registerPassenger(passenger: passenger))
         }
     }
     

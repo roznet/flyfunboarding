@@ -31,14 +31,13 @@ import CoreLocation
 import RZFlight
 import OSLog
 
-extension Notification.Name {
-    static let airportWasPicked = Notification.Name("airportWasPicked")
-}
 struct AirportPicker: View {
     
-    @StateObject var matchedAiports = MatchedAirport()
-    @Binding var icao : String
-    @State var search :String
+    @Environment(\.airportLookup) private var airportLookup
+    @State private var matchedAiports : MatchedAirport? = nil
+    @State var search : String
+    /// Called with the code of the airport the user taps
+    var onPick : (String) -> Void
     @Environment(\.dismiss) var dismiss
     
     var body: some View {
@@ -48,15 +47,20 @@ struct AirportPicker: View {
                 TextField("Search", text: $search)
                     .standardStyle()
                     .onChange(of: search) { _, newValue in
-                        self.matchedAiports.autocomplete(newValue)
+                        self.matchedAiports?.autocomplete(newValue)
                     }
                     .onAppear(){
-                        self.matchedAiports.autocomplete(search)
+                        if self.matchedAiports == nil {
+                            let matched = MatchedAirport(lookup: airportLookup)
+                            matched.start()
+                            self.matchedAiports = matched
+                        }
+                        self.matchedAiports?.autocomplete(search)
                         UITextField.appearance().clearButtonMode = .whileEditing
                     }
             }
             .padding([.leading,.trailing])
-            List(matchedAiports.suggestions) { suggestion in
+            List(matchedAiports?.suggestions ?? []) { suggestion in
                 VStack(alignment: .leading) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(suggestion.icao).font(.headline)
@@ -65,8 +69,7 @@ struct AirportPicker: View {
                     }
                     Text(suggestion.name).font(.footnote)
                 }.onTapGesture {
-                    self.icao = suggestion.icao
-                    NotificationCenter.default.post(name: .airportWasPicked, object: nil)
+                    self.onPick(suggestion.icao)
                     self.dismiss()
                     
                 }
@@ -76,7 +79,8 @@ struct AirportPicker: View {
     }
 
     func formatDistance(suggestion : Airport) -> String{
-        let dist = suggestion.distance(to: matchedAiports.coord)
+        guard let coord = matchedAiports?.coord else { return "" }
+        let dist = suggestion.distance(to: coord)
         let measure = Measurement(value: dist, unit: UnitLength.meters)
         let formatter = MeasurementFormatter()
         formatter.numberFormatter.maximumFractionDigits = 0

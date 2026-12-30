@@ -28,9 +28,10 @@
 import SwiftUI
 import OSLog
 
-class MatchedFlight : ObservableObject {
+@Observable
+final class MatchedFlight {
     private var flights : [Flight] = []
-    @Published var suggestions : [Flight] = []
+    var suggestions : [Flight] = []
 
     init(flights : [Flight]? = nil) {
         if let flights = flights {
@@ -42,9 +43,9 @@ class MatchedFlight : ObservableObject {
         }
     }
 
-    func retrieveFlights() {
+    func retrieveFlights(remote : RemoteService) {
         ErrorReporter.run {
-            let flights = try await RemoteService.shared.retrieveFlightList()
+            let flights = try await remote.retrieveFlightList()
             let ordered = flights.sorted(){
                 $0.moreRecent(than: $1)
             }
@@ -55,7 +56,8 @@ class MatchedFlight : ObservableObject {
     
 }
 struct FlightPicker: View {
-    @StateObject var matchedFlight = MatchedFlight()
+    @Environment(\.remoteService) private var remote
+    @State var matchedFlight = MatchedFlight()
     @Binding var flight : Flight
     
     var completion : () -> Void = {}
@@ -70,7 +72,7 @@ struct FlightPicker: View {
         }
         .standardNavigationBarTitle("Choose Flight")
         .onAppear{
-            self.matchedFlight.retrieveFlights()
+            self.matchedFlight.retrieveFlights(remote: remote)
         }
     }
 }

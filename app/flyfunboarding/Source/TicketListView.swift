@@ -36,7 +36,9 @@ struct TicketListView: View {
     }
     
     @State private var navPath = NavigationPath()
-    @StateObject var ticketListViewModel = TicketListViewModel(tickets: [])
+    @Environment(\.remoteService) private var remote
+    @Environment(DataChanges.self) private var changes
+    @State var ticketListViewModel = TicketListViewModel(tickets: [])
     
     var body: some View {
         NavigationStack(path: $navPath) {
@@ -67,7 +69,10 @@ struct TicketListView: View {
         }
         .padding(.top)
         .onAppear() {
-            self.ticketListViewModel.retrieveTickets()
+            self.ticketListViewModel.retrieveTickets(remote: remote)
+        }
+        .onChange(of: changes.tickets) {
+            self.ticketListViewModel.retrieveTickets(remote: remote)
         }
     }
     
@@ -109,6 +114,6 @@ struct TicketListView: View {
 struct TicketListView_Previews: PreviewProvider {
     static var previews: some View {
         let tickets = Samples.tickets
-        TicketListView(ticketListViewModel: TicketListViewModel(tickets: tickets,syncWithRemote: false))
+        TicketListView(ticketListViewModel: TicketListViewModel(tickets: tickets,syncWithRemote: false)).previewEnvironment()
     }
 }

@@ -30,14 +30,16 @@ import Contacts
 
 struct PassengerEditView: View {
     @Environment(\.isEnabled) private var isEnabled
-    @StateObject var passengerModel : PassengerViewModel
-    @StateObject var ticketListViewModel : TicketListViewModel
+    @Environment(\.remoteService) private var remote
+    @Environment(DataChanges.self) private var changes
+    @State var passengerModel : PassengerViewModel
+    @State var ticketListViewModel : TicketListViewModel
     
     init(passenger : Passenger,
          tickets: [Ticket] = [],
          syncWithRemote : Bool = true) {
-        _passengerModel = StateObject(wrappedValue: PassengerViewModel(passenger: passenger))
-        _ticketListViewModel = StateObject(wrappedValue: TicketListViewModel(tickets: tickets, passenger: passenger, syncWithRemote: syncWithRemote))
+        _passengerModel = State(initialValue: PassengerViewModel(passenger: passenger))
+        _ticketListViewModel = State(initialValue: TicketListViewModel(tickets: tickets, passenger: passenger, syncWithRemote: syncWithRemote))
     }
     
     var body: some View {
@@ -63,7 +65,7 @@ struct PassengerEditView: View {
                     .standardStyle()
                     .withClearButton()
                     .onSubmit {
-                        self.passengerModel.updatePassenger()
+                        self.passengerModel.updatePassenger(remote: remote)
                     }
                     .submitLabel(.done)
             }
@@ -83,7 +85,11 @@ struct PassengerEditView: View {
             Spacer()
         }
         .onAppear() {
-            self.ticketListViewModel.retrieveTickets()
+            self.passengerModel.sync()
+            self.ticketListViewModel.retrieveTickets(remote: remote)
+        }
+        .onChange(of: changes.tickets) {
+            self.ticketListViewModel.retrieveTickets(remote: remote)
         }
     }
 }
@@ -92,6 +98,6 @@ struct PassengerEditView_Previews: PreviewProvider {
     static var previews: some View {
         let passenger = Samples.passengers.first!
         let tickets = Samples.tickets
-        PassengerEditView(passenger: passenger, tickets: tickets, syncWithRemote: false)
+        PassengerEditView(passenger: passenger, tickets: tickets, syncWithRemote: false).previewEnvironment()
     }
 }

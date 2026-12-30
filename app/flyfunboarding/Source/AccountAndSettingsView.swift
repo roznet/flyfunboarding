@@ -30,10 +30,11 @@ import RZUtilsSwiftUI
 import OSLog
 
 struct AccountAndSettingsView: View {
-    @EnvironmentObject var accountStatus : AccountModel
+    @Environment(AccountModel.self) private var account
+    @Environment(\.remoteService) private var remote
     @Environment(\.dismiss) var dismiss
     @State private var isPresentingConfirm : Bool = false
-    @StateObject var airlineViewModel = AirlineViewModel(airline: Settings.shared.currentAirline ?? Airline())
+    @State var airlineViewModel = AirlineViewModel()
     var body : some View {
         VStack {
             HStack {
@@ -66,7 +67,7 @@ struct AccountAndSettingsView: View {
                                     .standardStyle()
                                     .onChange(of: airlineViewModel.customLabel) {
                                         _,_ in
-                                        self.airlineViewModel.settingsChanged()
+                                        self.airlineViewModel.settingsChanged(remote: self.remote)
                                     }
                             
                             }
@@ -75,7 +76,7 @@ struct AccountAndSettingsView: View {
                         }
                         .onChange(of: airlineViewModel.customLabelEnabled){
                             _,_ in
-                            self.airlineViewModel.settingsChanged()
+                            self.airlineViewModel.settingsChanged(remote: self.remote)
                         }
                             
                     }.padding([.trailing,.leading])
@@ -83,17 +84,17 @@ struct AccountAndSettingsView: View {
                         ColorPicker("Boarding Pass Color", selection: $airlineViewModel.bgColor)
                             .onChange(of: airlineViewModel.bgColor) {
                                 _,_ in
-                                self.airlineViewModel.settingsChanged()
+                                self.airlineViewModel.settingsChanged(remote: self.remote)
                             }
                         ColorPicker("Label Color", selection: $airlineViewModel.labelColor)
                             .onChange(of: airlineViewModel.labelColor) {
                                 _,_ in
-                                self.airlineViewModel.settingsChanged()
+                                self.airlineViewModel.settingsChanged(remote: self.remote)
                             }
                         ColorPicker("Text Color", selection: $airlineViewModel.textColor)
                             .onChange(of: airlineViewModel.textColor) {
                                 _,_ in
-                                self.airlineViewModel.settingsChanged()
+                                self.airlineViewModel.settingsChanged(remote: self.remote)
                             }
                     }.padding()
                 }
@@ -131,26 +132,30 @@ struct AccountAndSettingsView: View {
                 Spacer()
             }
         }
+        .task {
+            self.airlineViewModel.retrieveSettings(remote: self.remote)
+        }
     }
     
     func signOut() {
-        Task { await RemoteService.shared.signOut() }
+        // AccountModel, the service's store, shows the sign in screen
+        Task { await self.remote.signOut() }
     }
     func update() {
         Logger.ui.info("Update name")
-        self.airlineViewModel.updateAirline()
+        self.airlineViewModel.updateAirline(remote: self.remote)
     }
     
     func deleteAction() {
         ErrorReporter.run {
-            try await RemoteService.shared.deleteCurrentAirline()
-            Settings.shared.currentAirline = nil
+            try await self.remote.deleteCurrentAirline()
+            self.account.currentAirline = nil
         }
     }
 }
 
 struct AirlineSettingsView_Previews: PreviewProvider {
     static var previews: some View {
-        AccountAndSettingsView()
+        AccountAndSettingsView().previewEnvironment()
     }
 }

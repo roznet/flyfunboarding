@@ -28,10 +28,6 @@ import Foundation
 import RZUtilsSwift
 import OSLog
 
-extension Notification.Name {
-    static let signinStatusChanged = Notification.Name("signinStatusChanged")
-}
-
 struct Settings {
     static let service = "flyfunboarding.ro-z.net"
     static var shared : Settings = Settings()
@@ -119,7 +115,6 @@ struct Settings {
                 self.airlineIdentifier = nil
                 self.airlinePublicKey = ""
             }
-            NotificationCenter.default.post(name: .signinStatusChanged, object: self)
         }
     }
     
@@ -138,7 +133,6 @@ struct Settings {
     /// remember the airline's name so that signing in doesn't reset it.
     mutating func sessionExpired() {
         self.accessToken = nil
-        NotificationCenter.default.post(name: .signinStatusChanged, object: self)
     }
     
     mutating func notice(lastAirportIdent : String) {

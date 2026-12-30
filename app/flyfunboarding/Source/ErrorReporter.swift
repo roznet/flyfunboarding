@@ -28,12 +28,13 @@ import OSLog
 
 /// Shows the user why a server call failed: `MainView` presents `message` as an alert.
 ///
-/// A singleton for now; the 4.0 screens work moves it into the environment with the rest.
-@MainActor
-final class ErrorReporter : ObservableObject {
+/// Screens read it from the environment. `shared` is the one the app puts there, and where
+/// `run` reports: view models use `run`, they have no environment.
+@Observable @MainActor
+final class ErrorReporter {
     static let shared = ErrorReporter()
 
-    @Published var message : String? = nil
+    var message : String? = nil
 
     func report(_ error : Error) {
         if error is CancellationError {

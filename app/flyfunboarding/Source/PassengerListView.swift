@@ -33,7 +33,8 @@ struct PassengerListView: View {
     
     
     @State var showPicker = false
-    @StateObject var passengerListViewModel = PassengerListViewModel(passengers: [])
+    @Environment(\.remoteService) private var remote
+    @State var passengerListViewModel = PassengerListViewModel(passengers: [])
     
     var body: some View {
         ZStack {
@@ -58,7 +59,7 @@ struct PassengerListView: View {
             }
             .padding(.top)
             .onAppear{
-                self.passengerListViewModel.retrievePassengers()
+                self.passengerListViewModel.retrievePassengers(remote: remote)
             }
         }
     }
@@ -69,7 +70,7 @@ struct PassengerListView: View {
     
     func selectedContact(_ contact : CNContact) {
         let passenger = Passenger(contact: contact)
-        self.passengerListViewModel.add(passenger: passenger) {
+        self.passengerListViewModel.add(passenger: passenger, remote: remote) {
             _ in
         }
     }
@@ -77,6 +78,6 @@ struct PassengerListView: View {
 
 struct PassengerListView_Previews: PreviewProvider {
     static var previews: some View {
-        PassengerListView(passengerListViewModel: PassengerListViewModel(passengers: Samples.passengers, syncWithRemote: false))
+        PassengerListView(passengerListViewModel: PassengerListViewModel(passengers: Samples.passengers, syncWithRemote: false)).previewEnvironment()
     }
 }

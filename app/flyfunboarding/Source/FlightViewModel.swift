@@ -28,16 +28,24 @@
 import Foundation
 import SwiftUI
 
-class FlightViewModel : ObservableObject {
+@Observable
+final class FlightViewModel {
     typealias Mode = StandardEditButtons.Mode
-    @Published var origin : String
-    @Published var destination : String
-    @Published var scheduledDepartureDate : Date
-    @Published var aircraft : Aircraft
-    @Published var gate : String
-    @Published var flightNumber : String
+    /// The airports picked are remembered, to suggest them for the next flight
+    var origin : String { didSet { self.notice(airport: self.origin) } }
+    var destination : String { didSet { self.notice(airport: self.destination) } }
+    var scheduledDepartureDate : Date
+    var aircraft : Aircraft
+    var gate : String
+    var flightNumber : String
     
-    private var matchAirport : MatchedAirport?
+    @ObservationIgnored private var matchAirport : MatchedAirport?
+    
+    private func notice(airport icao : String) {
+        if !icao.isEmpty {
+            Settings.shared.notice(lastAirportIdent: icao)
+        }
+    }
     
     
     var mode : Mode
@@ -89,15 +97,21 @@ class FlightViewModel : ObservableObject {
                 if let two = last.first, two != self.origin {
                     self.destination = two
                 }
-            }else {
-                self.matchAirport = MatchedAirport() {
-                    matched in
-                    self.origin = matched
-                    self.destination = matched
-                }
             }
-        }else{
-            self.matchAirport = nil
+        }
+    }
+    
+    /// A new flight with no airport used before starts and ends at the airport nearest to
+    /// the user
+    @MainActor
+    func suggestNearestAirport(lookup : AirportLookup) {
+        guard self.mode == .create, Settings.shared.lastAirportsIdent.isEmpty, self.matchAirport == nil else { return }
+        let match = MatchedAirport(lookup: lookup)
+        self.matchAirport = match
+        match.start() {
+            matched in
+            self.origin = matched
+            self.destination = matched
         }
     }
 }

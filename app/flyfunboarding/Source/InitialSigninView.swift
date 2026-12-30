@@ -31,14 +31,14 @@ import OSLog
 struct InitialSigninView: View {
     @Environment(\.colorScheme) var colorScheme
     
-    @EnvironmentObject var accountStatus : AccountModel
-    
-    @State private var airlineName : String = Settings.shared.airlineName
+    @Environment(AccountModel.self) private var account
+    @Environment(ErrorReporter.self) private var errors
+    @Environment(\.remoteService) private var remote
+    @State private var airlineName : String = ""
     @State private var nonce = AppleSignInNonce()
     @State private var signInFailed : Bool = false
-    // Already has an airline on this device: updated from a version without access token, or session expired
-    private let isReturning : Bool = Settings.shared.airlineIdentifier != nil
-    @State private var isTextFieldEmpty : Bool =  Settings.shared.airlineName.isEmpty
+    private var isReturning : Bool { self.account.isReturning }
+    private var isTextFieldEmpty : Bool { self.airlineName.isEmpty }
     
     var body: some View {
         VStack {
@@ -63,10 +63,6 @@ struct InitialSigninView: View {
                     Text( String(localized: "Airline Name"))
                     TextField(String(localized: "My Airline"), text: $airlineName)
                         .textFieldStyle(.roundedBorder)
-                        .onChange(of: airlineName) {
-                            _,value in
-                            isTextFieldEmpty = value.isEmpty
-                        }
                 }
             }
             Spacer()
@@ -92,6 +88,9 @@ struct InitialSigninView: View {
             
         }
         .padding()
+        .onAppear {
+            self.airlineName = self.account.airlineName
+        }
     }
 
     func register(authorization : ASAuthorization) {
@@ -106,20 +105,20 @@ struct InitialSigninView: View {
         
         // Apple only gives the name the first time
         if let fullName = appleCredential.fullName, fullName.givenName != nil || fullName.familyName != nil {
-            Settings.shared.userFullName = fullName
+            self.account.remember(fullName: fullName)
         }
         self.signInFailed = false
-        let name = Airline.nameToSend(typed: self.airlineName, suggested: Settings.shared.airlineName)
+        let name = Airline.nameToSend(typed: self.airlineName, suggested: self.account.airlineName)
         let nonce = self.nonce
         Task { @MainActor in
             do {
-                // success: Settings notifies AccountModel, which shows the airline
-                try await RemoteService.shared.signIn(identityToken: identityToken, nonce: nonce, airlineName: name)
+                // success: the session goes to AccountModel, which shows the airline
+                try await self.remote.signIn(identityToken: identityToken, nonce: nonce, airlineName: name)
                 self.signInFailed = false
             }catch{
                 // the screen says sign in failed; the reason goes in the alert
                 self.signInFailed = true
-                ErrorReporter.shared.report(error)
+                self.errors.report(error)
             }
         }
     }
@@ -156,6 +155,6 @@ struct InitialSigninView: View {
 
 struct InitialSigninView_Previews: PreviewProvider {
     static var previews: some View {
-        InitialSigninView()
+        InitialSigninView().previewEnvironment()
     }
 }

@@ -28,6 +28,7 @@ import Foundation
 import AuthenticationServices
 import CryptoKit
 import OSLog
+import Observation
 
 /// One-time value that ties an Apple identity token to this sign-in: Apple gets the hash
 /// (and signs it in the token), our server gets the raw value and compares.
@@ -48,25 +49,21 @@ struct AppleSignInNonce {
     }
 }
 
-class AccountModel : ObservableObject {
+/// Whether an airline is signed in, for `MainView`, and the session store of the app's
+/// `RemoteService`: every sign in, sign out and expired session goes through it, so the
+/// status follows without notifications. The values themselves are kept in `Settings`.
+@Observable
+final class AccountModel : RemoteSessionStore {
    
     enum Status {
         case unknown
         case signedIn
         case notSignedIn
     }
-    @Published var signedIn : Status = .unknown
+    /// Only changed on the main thread
+    var status : Status = .unknown
     
-    init() {
-        self.validateCredential()
-        NotificationCenter.default.addObserver(forName: .signinStatusChanged, object: nil, queue: nil){
-            _ in
-            DispatchQueue.main.async {
-                self.signedIn = (Settings.shared.currentAirline != nil) ? .signedIn : .notSignedIn
-            }
-        }
-    }
-    
+    /// Asks Apple whether the user's Apple ID is still valid for the app
     func validateCredential() {
         let appleProvider = ASAuthorizationAppleIDProvider()
         if let user = Settings.shared.userIdentifier {
@@ -88,12 +85,54 @@ class AccountModel : ObservableObject {
                     break
                 }
                 DispatchQueue.main.async {
-                    self.signedIn = newStatus
+                    self.status = newStatus
                 }
             }
         }else{
-            self.signedIn = .notSignedIn
+            self.status = .notSignedIn
         }
-        
+    }
+    
+    /// After a change of session: signed in if there is an airline with a token
+    private func sessionChanged() {
+        let newStatus : Status = (Settings.shared.currentAirline != nil) ? .signedIn : .notSignedIn
+        DispatchQueue.main.async {
+            self.status = newStatus
+        }
+    }
+    
+    // MARK: - For the sign in screen
+    
+    /// The name last used on this device, suggested for the airline
+    var airlineName : String { Settings.shared.airlineName }
+    /// Already has an airline on this device: updated from a version without access token, or session expired
+    var isReturning : Bool { Settings.shared.airlineIdentifier != nil }
+    /// Apple gives the name only at the first sign in
+    func remember(fullName : PersonNameComponents) {
+        Settings.shared.userFullName = fullName
+    }
+    
+    // MARK: - RemoteSessionStore
+    
+    var currentAirline: Airline? {
+        get { Settings.shared.currentAirline }
+        set {
+            Settings.shared.currentAirline = newValue
+            self.sessionChanged()
+        }
+    }
+    var airlineIdentifier: String? { Settings.shared.airlineIdentifier }
+    var authorizationBearer: String? { Settings.shared.authorizationBearer }
+    var airlinePublicKey: String {
+        get { Settings.shared.airlinePublicKey }
+        set { Settings.shared.airlinePublicKey = newValue }
+    }
+    func signedIn(session: Airline.Session) {
+        Settings.shared.signedIn(session: session)
+        self.sessionChanged()
+    }
+    func sessionExpired() {
+        Settings.shared.sessionExpired()
+        self.sessionChanged()
     }
 }

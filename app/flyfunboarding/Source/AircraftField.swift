@@ -29,37 +29,22 @@ import SwiftUI
 
 struct AircraftField: View {
     @Binding var aircraft : Aircraft
-    @State var choice : Aircraft = Aircraft.defaultAircraft
-    @State var reg : String = ""
     
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("Aircraft Registration")
                 .standardFieldLabel()
-            NavigationLink(destination: AircraftPicker(aircraft: $choice)) {
-                TextField("Registration", text: $reg)
+            NavigationLink(destination: AircraftPicker(search: aircraft.registration) { picked in self.aircraft = picked }) {
+                TextField("Registration", text: .constant(aircraft.registration))
                     .standardStyle()
                     .disabled(true)
             }
-        }.onAppear() {
-            reg = aircraft.registration
-            NotificationCenter.default.addObserver(forName: .aircraftWasPicked, object: nil, queue: nil) {
-                _ in
-                DispatchQueue.main.async {
-                    self.aircraft = self.choice
-                    self.sync()
-                }
-            }
         }
-    }
-    func sync() {
-        self.choice = self.aircraft
-        self.reg = self.aircraft.registration
     }
 }
 
 struct AircraftField_Previews: PreviewProvider {
     static var previews: some View {
-        AircraftField(aircraft: .constant(Samples.aircraft), choice: Samples.aircraft)
+        AircraftField(aircraft: .constant(Samples.aircraft)).previewEnvironment()
     }
 }

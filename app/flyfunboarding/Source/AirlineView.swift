@@ -30,8 +30,8 @@ import RZUtilsSwiftUI
 
 
 struct AirlineView: View {
-    @EnvironmentObject var accountModel : AccountModel
-    @StateObject var airlineViewModel = AirlineViewModel()
+    @Environment(\.remoteService) private var remote
+    @State var airlineViewModel = AirlineViewModel()
     //@State private var selectedTab = "Aircraft"
     
     var body: some View {
@@ -69,10 +69,13 @@ struct AirlineView: View {
                     }
             }
         }
+        .task {
+            self.airlineViewModel.load(remote: self.remote)
+        }
     }
     func update() {
         Logger.ui.info("Update name")
-        self.airlineViewModel.updateAirline()
+        self.airlineViewModel.updateAirline(remote: self.remote)
     }
     
     @State var settingsPresented = false
@@ -87,21 +90,12 @@ struct AirlineView: View {
         }
     }
     
-    func signOut() {
-        Task { await RemoteService.shared.signOut() }
-        self.accountModel.signedIn = .notSignedIn
-    }
+
 }
 struct AirlineView_Previews: PreviewProvider {
     static var previews: some View {
         AirlineView(airlineViewModel: createAirlineViewModel())
-            .environmentObject(createAccountModel())
-    }
-    
-    static func createAccountModel() -> AccountModel {
-        let rv = AccountModel()
-        rv.signedIn = .signedIn
-        return rv
+            .previewEnvironment()
     }
     
     static func createAirlineViewModel() -> AirlineViewModel {
