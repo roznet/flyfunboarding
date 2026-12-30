@@ -294,9 +294,9 @@ async def link_flyfun(
     """
     Link this airline to a FlyFun account (for people who use Google or email on FlyFun),
     with a FlyFun ticket and an ffb_ token of the airline that is a few minutes old: its owner
-    just signed in with Apple. 403 with an older one, before the ticket is used. 409 if the airline or the account
-    is linked elsewhere, and nothing changes; an empty airline of the account is replaced.
-    Tokens already issued keep working.
+    just signed in with Apple. 403 with an older one, before the ticket is used. 409 if the
+    airline or the account is linked elsewhere, and nothing changes; an empty airline of the
+    account is replaced. Tokens already issued keep working.
     """
     _flyfun_on()
     if airline.token_id is None:

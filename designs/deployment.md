@@ -119,6 +119,8 @@ Off by default (`FLYFUN_SIGNIN=false`), so the server can be deployed first. To 
 
 If "FlyFun users not read" goes on in the log (every hour), linked airlines work for a week on the last answer, then get 503.
 
+With `FLYFUN_SIGNIN=false` (a rollback), linked airlines keep working on FlyFun's last answer until their token is `LINKED_TOKEN_DAYS` old. Suspensions, "log out everywhere" and deletions no longer reach boarding until it is on again: it asks at startup.
+
 A database that already has `AirlineUsers` from before the columns `handle`, `state`, `valid_after`, `checked` and `deleted_since` (a development one; production never had it) needs `DROP TABLE AirlineUsers;` once.
 
 `AirlineUsers` is created at startup like `AirlineTokens`; the server's database user needs `CREATE` and `REFERENCES` on its own database, which it already uses for `AirlineTokens`. Linked airlines so far: `SELECT COUNT(*) FROM AirlineUsers;`

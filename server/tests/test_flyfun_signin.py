@@ -676,6 +676,10 @@ async def test_the_last_answer_holds_for_a_week(client, api, flyfun, monkeypatch
     assert await get(client, api, airline, airline["token"]) == 200
     await last_answer(8)
     assert await get(client, api, airline, airline["token"]) == 503
+    # turned off (a rollback): nobody asks FlyFun, so the last answer goes on
+    monkeypatch.setattr(settings, "FLYFUN_SIGNIN", False)
+    assert await get(client, api, airline, airline["token"]) == 200
+    monkeypatch.setattr(settings, "FLYFUN_SIGNIN", True)
     await refresh()
     assert await get(client, api, airline, airline["token"]) == 200
 

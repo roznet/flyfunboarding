@@ -118,7 +118,9 @@ async def check_linked_access(
         raise _unauthorized()
     if link.valid_after is not None and issued_at < link.valid_after:
         raise _unauthorized()
-    if now > link.checked + STALE_AFTER_S and not settings.DEBUG:
+    # With FlyFun sign-in turned off nobody asks any more: the last answer stays
+    asking = settings.FLYFUN_SIGNIN and not settings.DEBUG
+    if asking and now > link.checked + STALE_AFTER_S:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Sign-in is unavailable")
 
 

@@ -215,6 +215,12 @@ final class RemoteService {
                 self.store.sessionExpired()
                 throw RemoteError.sessionExpired
             }
+            // several requests at once: another one's 401 ended the session just before
+            if expiresSession && httpResponse.statusCode == 401
+                && request.value(forHTTPHeaderField: "Authorization") != nil
+                && self.store.authorizationBearer == nil {
+                throw RemoteError.sessionExpired
+            }
             throw RemoteError.server(status: httpResponse.statusCode)
         }
         return data
