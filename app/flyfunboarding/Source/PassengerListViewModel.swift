@@ -54,6 +54,15 @@ final class PassengerListViewModel {
             completion(try await remote.registerPassenger(passenger: passenger))
         }
     }
-    
-    
+
+    /// Adds the names of a people CSV as passengers, one after the other (issue #24). Only
+    /// the name is sent: a passenger without a contact, as one added by hand.
+    func importNames(_ names : [ImportedName], remote : RemoteService) {
+        ErrorReporter.run {
+            defer { self.retrievePassengers(remote: remote) }
+            for name in names {
+                try await remote.registerPassenger(passenger: Passenger(name: name.formattedName))
+            }
+        }
+    }
 }
