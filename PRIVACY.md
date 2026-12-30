@@ -50,10 +50,11 @@ device; only what the pilot saves as a boarding flight is sent to the boarding s
 The server stores no data of the other FlyFun apps. It sets no cookies and uses no analytics
 or advertising.
 
-The server's log records, for each request, the IP address, the time and the address asked
-for, with identifiers (tickets, airlines, passengers, flights) taken out. It never records
-names, tokens, tickets or what was sent. To limit abuse, the server counts in its memory, for
-each IP address, the new airlines for a day and the FlyFun sign-in attempts for a minute.
+The server's log records, for each request, the IP address, the time, the browser or app used
+and the address asked for, with identifiers (tickets, airlines, passengers, flights) taken
+out. It is kept for up to 90 days. It never records names, tokens, tickets or what was sent.
+To limit abuse, the server counts in its memory, for at most a day, the requests, new airlines
+and FlyFun sign-in attempts of each IP address and the requests of each airline.
 
 ## What a ticket link shows
 
