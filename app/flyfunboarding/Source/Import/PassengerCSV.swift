@@ -1,0 +1,158 @@
+//  MIT License
+//
+//  Created on 30/12/2026 for flyfunboarding
+//
+//  Copyright (c) 2026 Brice Rosenzweig
+//
+
+import Foundation
+
+/// A passenger's name, the only thing Boarding reads from a people CSV.
+struct ImportedName : Equatable, Hashable {
+    let firstName : String
+    let lastName : String
+
+    /// "First Last", the passenger's `formattedName`
+    var formattedName : String {
+        return [firstName, lastName].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// Same person: case, accents' width and spaces at the ends don't count
+    var matchKey : String {
+        return ImportedName.normalized(formattedName)
+    }
+
+    static func normalized(_ name : String) -> String {
+        return name
+            .folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)
+            .split(whereSeparator: { $0.isWhitespace })
+            .joined(separator: " ")
+    }
+}
+
+/// Reads the people CSV that flyfun-forms exports (designs/people_import.md there): a header
+/// row, `First Name` and `Last Name` required, any column order, names case-insensitive.
+///
+/// **Only first and last name are read.** The file also holds dates of birth, nationalities and
+/// passport numbers: those columns are never turned into a value, so they can't be kept, sent or
+/// logged (issue #24). Fields of other columns are dropped as soon as the row is split.
+enum PassengerCSV {
+    enum ImportError : LocalizedError, Equatable {
+        case notText
+        case noHeader
+        case missingColumns([String])
+
+        var errorDescription: String? {
+            switch self {
+            case .notText:
+                return NSLocalizedString("The file isn't a text CSV file.", comment: "CSV import")
+            case .noHeader:
+                return NSLocalizedString("The file is empty.", comment: "CSV import")
+            case .missingColumns(let columns):
+                let format = NSLocalizedString("The file has no %@ column.", comment: "CSV import: missing column names")
+                return String(format: format, columns.joined(separator: ", "))
+            }
+        }
+    }
+
+    static let firstNameColumn = "first name"
+    static let lastNameColumn = "last name"
+
+    /// The names in the file, in file order, each person once (forms writes one row per document).
+    /// Rows without any name are skipped.
+    static func names(from data: Data) throws -> [ImportedName] {
+        guard var text = String(data: data, encoding: .utf8) else { throw ImportError.notText }
+        if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+
+        var lines = Self.rows(of: text).makeIterator()
+        guard let header = lines.next() else { throw ImportError.noHeader }
+        let columns = header.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        let missing = [firstNameColumn, lastNameColumn].filter { !columns.contains($0) }
+        if !missing.isEmpty {
+            throw ImportError.missingColumns(missing.map { $0.capitalized })
+        }
+        let iFirst = columns.firstIndex(of: firstNameColumn)!
+        let iLast = columns.firstIndex(of: lastNameColumn)!
+
+        var seen = Set<String>()
+        var result : [ImportedName] = []
+        while let row = lines.next() {
+            func field(_ i: Int) -> String {
+                return i < row.count ? row[i].trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            }
+            let name = ImportedName(firstName: field(iFirst), lastName: field(iLast))
+            if name.formattedName.isEmpty { continue }
+            if seen.insert(name.matchKey).inserted {
+                result.append(name)
+            }
+        }
+        return result
+    }
+
+    /// What an import would do: `new` are added, `existing` are already passengers and skipped.
+    struct Preview : Equatable {
+        let new : [ImportedName]
+        let existing : [ImportedName]
+    }
+
+    static func preview(_ names: [ImportedName], existingNames: [String]) -> Preview {
+        let known = Set(existingNames.map(ImportedName.normalized))
+        var new : [ImportedName] = []
+        var existing : [ImportedName] = []
+        for name in names {
+            if known.contains(name.matchKey) {
+                existing.append(name)
+            } else {
+                new.append(name)
+            }
+        }
+        return Preview(new: new, existing: existing)
+    }
+
+    /// Splits CSV text into rows of fields: commas, double quotes (`""` inside quotes is a
+    /// quote), and line breaks inside quotes kept. Blank lines are skipped.
+    static func rows(of text: String) -> [[String]] {
+        var rows : [[String]] = []
+        var row : [String] = []
+        var field = ""
+        var inQuotes = false
+        var chars = Array(text)
+        chars.append("\n")
+        var i = 0
+        func endRow() {
+            row.append(field)
+            field = ""
+            if !(row.count == 1 && row[0].trimmingCharacters(in: .whitespaces).isEmpty) {
+                rows.append(row)
+            }
+            row = []
+        }
+        while i < chars.count {
+            let c = chars[i]
+            if inQuotes {
+                if c == "\"" {
+                    if i + 1 < chars.count && chars[i + 1] == "\"" {
+                        field.append("\"")
+                        i += 1
+                    } else {
+                        inQuotes = false
+                    }
+                } else {
+                    field.append(c)
+                }
+            } else if c == "\"" {
+                inQuotes = true
+            } else if c == "," {
+                row.append(field)
+                field = ""
+            } else if c == "\n" || c == "\r" || c == "\r\n" {
+                endRow()
+            } else {
+                field.append(c)
+            }
+            i += 1
+        }
+        if !field.isEmpty || !row.isEmpty { endRow() }
+        return rows
+    }
+}
