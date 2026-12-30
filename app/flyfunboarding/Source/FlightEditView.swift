@@ -242,7 +242,12 @@ struct FlightEditView: View {
     /// If it can't be read the import still lands; saving reads it again before registering.
     private func apply(_ draft : FlightDraft) {
         ErrorReporter.run {
-            let fleet = (try? await self.remote.retrieveAircraftList()) ?? []
+            var fleet : [Aircraft] = []
+            do {
+                fleet = try await self.remote.retrieveAircraftList()
+            } catch {
+                Logger.ui.error("Import without the aircraft list: \(error)")
+            }
             self.flightModel.apply(draft, fleet: fleet)
             await self.flightModel.checkAirports(lookup: self.airportLookup)
         }
