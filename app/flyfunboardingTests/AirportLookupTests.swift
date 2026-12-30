@@ -67,6 +67,24 @@ final class AirportLookupTests: XCTestCase {
         }
     }
 
+    /// Amending a flight keeps the time zone of an airport the app no longer lists (4.0 has
+    /// fewer than 3.1), unless that airport is changed
+    @MainActor
+    func testAmendingKeepsTimeZone() {
+        var flight = Flight.defaultFlight
+        flight.origin = Flight.ICAO(icao: "YSBK")
+        flight.origin.timezone = TimeZone(identifier: "Australia/Sydney")
+        flight.destination = Flight.ICAO(icao: "YMMB")
+        flight.destination.timezone = TimeZone(identifier: "Australia/Melbourne")
+        let model = FlightViewModel(flight: flight, mode: .edit)
+        model.gate = "7"
+        model.destination = "LFAT"
+        XCTAssertEqual(model.flight.gate, "7")
+        XCTAssertEqual(model.flight.origin.timezoneIdentifier, "Australia/Sydney")
+        XCTAssertEqual(model.flight.destination.icao, "LFAT")
+        XCTAssertNil(model.flight.destination.timezoneIdentifier)
+    }
+
     /// Changing an airport forgets its time zone, so a flight is never sent with the time
     /// zone of the airport it had before
     func testChangingAirportForgetsTimeZone() {

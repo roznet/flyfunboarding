@@ -70,8 +70,13 @@ final class FlightViewModel {
     
     var flight : Flight {
         get {
-            return originalFlight.with(destination: Flight.ICAO(icao: self.destination),
-                                       origin: Flight.ICAO(icao: self.origin),
+            // an airport that didn't change keeps its time zone: the lookup may not know it
+            var origin = originalFlight.origin
+            origin.icao = self.origin
+            var destination = originalFlight.destination
+            destination.icao = self.destination
+            return originalFlight.with(destination: destination,
+                                       origin: origin,
                                        gate: self.gate,
                                        flightNumber: self.flightNumber,
                                        aircraft: aircraft,

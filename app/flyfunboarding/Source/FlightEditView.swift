@@ -157,8 +157,10 @@ struct FlightEditView: View {
             self.clipboardHasText = UIPasteboard.general.hasStrings
         }
         .task(id: "\(flightModel.origin)-\(flightModel.destination)") {
-            self.originZoneId = await self.airportLookup.timeZone(icao: self.flightModel.origin)?.identifier
-            self.destinationZoneId = await self.airportLookup.timeZone(icao: self.flightModel.destination)?.identifier
+            // as saved: an airport the lookup doesn't know keeps the zone the flight has
+            let zoned = await self.airportLookup.withTimeZones(self.flightModel.flight)
+            self.originZoneId = zoned.origin.timezoneIdentifier
+            self.destinationZoneId = zoned.destination.timezoneIdentifier
         }
         .sheet(isPresented: $isPickingWeatherFlight) {
             if let session = self.flyfun.session {

@@ -34,6 +34,9 @@ def build(source: Path, target: Path = TARGET) -> int:
     db = sqlite3.connect(partial)
     try:
         db.execute("ATTACH ? AS nav", (f"{source.resolve(strict=True)}",))
+        columns = {row[1] for row in db.execute("PRAGMA nav.table_info(airports)")}
+        if "icao_code" not in columns:
+            raise SystemExit(f"{source}: no airports.icao_code, rzflight would find no airport")
         schema = db.execute(
             "SELECT sql FROM nav.sqlite_master WHERE tbl_name IN (?, ?) AND sql IS NOT NULL"
             " ORDER BY type DESC",  # tables before indexes
@@ -55,4 +58,6 @@ def build(source: Path, target: Path = TARGET) -> int:
 
 if __name__ == "__main__":
     source = Path(sys.argv[1]) if len(sys.argv) > 1 else default_source()
+    if not source.is_file():
+        sys.exit(f"no {source}: check out flyfun-apps beside this repo, or run ./airports.py <nav.db>")
     print(f"{build(source)} airports from {source}")
