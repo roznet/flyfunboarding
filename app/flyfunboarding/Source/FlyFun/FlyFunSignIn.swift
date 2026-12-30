@@ -66,7 +66,7 @@ enum FlyFunSignInError : LocalizedError, Equatable {
         case .deletionRefused:
             return String(localized: "FlyFun didn't delete your account, and you are still signed in. Your session may have ended: sign out, sign in again, then try once more.")
         case .deletionUnconfirmed:
-            return String(localized: "Couldn't confirm that your FlyFun account was deleted. You are still signed in: check your connection and try again.")
+            return String(localized: "No answer from FlyFun: your account may or may not be deleted. Check your connection and try again. If FlyFun then refuses, it was probably deleted: sign out.")
         }
     }
 }

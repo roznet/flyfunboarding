@@ -251,16 +251,6 @@
         }
       }
     },
-    "Couldn't confirm that your FlyFun account was deleted. You are still signed in: check your connection and try again.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Impossible de confirmer la suppression de votre compte FlyFun. Vous êtes toujours connecté : vérifiez votre connexion et réessayez."
-          }
-        }
-      }
-    },
     "Couldn't reach the server. Check your connection and try again.": {
       "localizations": {
         "fr": {
@@ -657,6 +647,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pas de plan de vol OACI dans le presse-papiers"
+          }
+        }
+      }
+    },
+    "No answer from FlyFun: your account may or may not be deleted. Check your connection and try again. If FlyFun then refuses, it was probably deleted: sign out.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas de réponse de FlyFun : votre compte est peut-être supprimé, ou non. Vérifiez votre connexion et réessayez. Si FlyFun refuse alors, il a probablement été supprimé : déconnectez-vous."
           }
         }
       }
