@@ -3,6 +3,8 @@ Airline management endpoints.
 
 Matches PHP AirlineController functionality.
 """
+import time
+
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import delete, select, update
@@ -14,6 +16,7 @@ from app.core.limits import check_new_airline, client_key
 from app.dependencies import CurrentAirline, DbSession
 from app.database.tables import airlines
 from app.schemas.airline import (
+    AppleProof,
     AirlineCreate,
     AirlineCreateResponse,
     AirlineResponse,
@@ -28,6 +31,7 @@ from app.services.apple_identity import (
     InvalidIdentityToken,
     verify_identity_token,
 )
+from app.services.flyfun_users import FlyFunUsersUnavailable
 from app.services.signature_service import SignatureService, airline_key_name
 
 router = APIRouter()
@@ -35,6 +39,22 @@ router = APIRouter()
 # Name of a new airline when the app doesn't send one, same as the app's own default
 DEFAULT_AIRLINE_NAME = airline_link.DEFAULT_AIRLINE_NAME
 airline_identifier_from_apple_identifier = airline_link.apple_airline_identifier
+
+
+async def _apple_user(identity_token: str, nonce: str) -> str:
+    """The Apple id of a verified Sign in with Apple."""
+    try:
+        return await run_in_threadpool(verify_identity_token, identity_token, nonce)
+    except InvalidIdentityToken:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid identity token",
+        ) from None
+    except AppleUnavailable:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Sign in with Apple is temporarily unavailable",
+        ) from None
 
 
 @router.post("/create", response_model=AirlineCreateResponse, status_code=status.HTTP_200_OK)
@@ -53,20 +73,7 @@ async def create_airline(
     """
     verified = airline_data.identity_token is not None
     if verified:
-        try:
-            apple_identifier = await run_in_threadpool(
-                verify_identity_token, airline_data.identity_token, airline_data.nonce
-            )
-        except InvalidIdentityToken:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid identity token",
-            )
-        except AppleUnavailable:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Sign in with Apple is temporarily unavailable",
-            )
+        apple_identifier = await _apple_user(airline_data.identity_token, airline_data.nonce)
     else:
         apple_identifier = airline_data.apple_identifier
 
@@ -184,12 +191,45 @@ async def flyfun_sign_in(body: FlyFunSignIn, request: Request, db: DbSession):
     """
     _flyfun_on()
     user = await _redeem(body.ticket, request)
+    try:
+        await airline_link.follow_merged_accounts(user, db)
+    except FlyFunUsersUnavailable:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="FlyFun sign-in is temporarily unavailable",
+        ) from None
     airline_id = await airline_link.find_or_make_airline(user, body.airline_name, request, db)
     if body.airline_name is not None:
         await airline_link.rename(airline_id, body.airline_name, db)
     response = await _airline_response(airline_id, db)
     response["token"] = await token_service.issue_token(airline_id, db)
     await db.commit()  # airline, link and token together
+    return response
+
+
+@router.post("/unlink", response_model=AirlineCreateResponse, status_code=status.HTTP_200_OK)
+async def unlink_flyfun(body: AppleProof, db: DbSession):
+    """
+    Take an airline back from the FlyFun account it is linked to, with a new Sign in with
+    Apple of its owner, whatever the state of that account. Ends all the airline's tokens
+    and gives a new one. 404 if the Apple user has no linked airline.
+    """
+    _flyfun_on()
+    apple_identifier = await _apple_user(body.identity_token, body.nonce)
+    airline_id = await db.scalar(
+        select(airlines.c.airline_id).where(
+            airlines.c.airline_identifier
+            == airline_identifier_from_apple_identifier(apple_identifier)
+        )
+    )
+    await db.rollback()  # unlink locks first
+    if airline_id is None or not await airline_link.unlink(airline_id, db):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="No airline connected to FlyFun"
+        )
+    response = await _airline_response(airline_id, db)
+    response["token"] = await token_service.issue_token(airline_id, db)
+    await db.commit()
     return response
 
 
@@ -253,9 +293,10 @@ async def link_flyfun(
 ):
     """
     Link this airline to a FlyFun account (for people who use Google or email on FlyFun),
-    with the airline's own ffb_ token and a FlyFun ticket. 409 if the airline or the account
-    is linked elsewhere, and nothing changes; an empty airline of the account is replaced.
-    Tokens already issued keep working.
+    with a FlyFun ticket and an ffb_ token of the airline that is a few minutes old: its owner
+    just signed in with Apple. 403 with an older one, before the ticket is used. 409 if the
+    airline or the account is linked elsewhere, and nothing changes; an empty airline of the
+    account is replaced. Tokens already issued keep working.
     """
     _flyfun_on()
     if airline.token_id is None:
@@ -263,6 +304,11 @@ async def link_flyfun(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Please update the app and sign in again",
+        )
+    if time.time() > airline.token_issued + airline_link.FRESH_TOKEN_S:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Sign in with Apple again to connect this airline",
         )
     user = await _redeem(body.ticket, request)
     replaced_key = await airline_link.link(airline.airline_id, user, db)

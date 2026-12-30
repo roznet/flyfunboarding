@@ -45,10 +45,9 @@ core/*.py → Exceptions, localization
 | `USE_PUBLIC_KEY_SIGNATURE` | True | Enable RSA ticket signatures |
 | `APPLE_APP_IDS` | net.ro-z.flyfunboarding | Bundle ids accepted in Apple identity tokens |
 | `LEGACY_AUTH_UNTIL` | none | Last day for unverified (Apple id only) sign-in |
-| `FLYFUN_SIGNIN` | false | Turns on `airline/flyfun` and `airline/{id}/link` (404 while off) |
-| `FLYFUN_URL` | https://weather.flyfun.aero | Where tickets are redeemed; https only unless `DEBUG` |
+| `FLYFUN_SIGNIN` | false | Turns on `airline/flyfun`, `airline/{id}/link` and `airline/unlink` (404 while off), and the hourly question about FlyFun users |
+| `FLYFUN_URL` | https://weather.flyfun.aero | Where tickets are redeemed and users asked about; https only unless `DEBUG` (`Settings.flyfun_problems()`, the lifespan refuses to start) |
 | `FLYFUN_APP` | boarding | Ticket audience |
-| `FLYFUN_DB_HOST/PORT/USER/PASSWORD/NAME` | empty | Read-only access to FlyFun's `users` (3 columns). Required with `FLYFUN_SIGNIN` unless `DEBUG`: the lifespan refuses to start (`Settings.flyfun_problems()`) |
 | `LINKED_TOKEN_DAYS` | 90 | Life of a linked airline's tokens |
 | `API_VERSION` | v1 | Builds `api_prefix` → `/api/v1` |
 
@@ -106,19 +105,22 @@ Authentication is per-route via FastAPI dependency injection (not middleware).
 Extracts `airline_identifier` from URL path + Bearer token from header. The token is one issued by a verified Sign in with Apple (`ffb_...`, stored hashed in `AirlineTokens`), or, for app versions before that, the airline's `apple_identifier`: only until `LEGACY_AUTH_UNTIL` and only while the airline has no `AirlineTokens` row. Returns `AirlineContext(airline_id, airline_identifier, airline_data, token_id)`. For an airline linked to a FlyFun user it then runs `airline_link.check_linked_access` (next section). Details in `server/AUTH_EXPLANATION.md`.
 
 ### FlyFun sign-in (issue #22)
-The rule: boarding never holds `JWT_SECRET`, the shared database password or a FlyFun login. The app signs in to FlyFun on the weather server, asks it for a 60 s ticket for `boarding` (flyfun-common `designs/app-ticket.md`) and sends only the ticket.
+The rule: boarding never holds `JWT_SECRET`, the shared database password or a FlyFun login, and has no access to FlyFun's database, not even to read. The app signs in to FlyFun on the weather server, asks it for a 60 s ticket for `boarding` (flyfun-common `designs/app-ticket.md`) and sends only the ticket.
 - **`POST airline/flyfun`** `{ticket, airline_name?}`: `services/flyfun_ticket.redeem` posts it to `FLYFUN_URL/auth/app-ticket/redeem` (httpx, TLS checked, no redirects, no proxy from the environment, 10 s). 200 gives `user_id`, `provider`, `provider_sub`; 401 → our 401; anything else (404, 422, 429, 5xx, a redirect, unreachable, an odd body) → 503. Before redeeming: refuse what can't be a ticket, and per caller at most 10 tries and 3 refused tickets a minute (FlyFun allows boarding 60 redeems a minute in all, so one caller must not use them up; a few addresses still could, a limit of the contract). A ticket is accepted only in this body, never a URL. Then `airline_link.find_or_make_airline`: the linked airline; else, for an Apple FlyFun account, the unlinked airline `sha1(provider_sub)`; else a new airline (`check_new_airline`, random identifier and key name). Concurrent sign-ins: the link's unique keys decide, the loser rolls back and looks again (a new transaction, since InnoDB's REPEATABLE READ snapshot wouldn't show the winner's rows). Returns the airline and a new `ffb_` token, as `airline/create`.
-- **`POST airline/{id}/link`** `{ticket}`, with the airline's own `ffb_` token (the unverified Apple-id Bearer is refused: anyone can send one). 409 if the airline or the user is linked elsewhere, nothing changed; a user's own airline with no aircraft, passenger, flight or ticket is deleted (with its keys) and replaced; its row is locked (`FOR UPDATE`) before the check, so a row added meanwhile waits and isn't lost. Linking twice to the same user is a no-op. Tokens already issued stay.
-- **Every request on a linked airline** (`check_linked_access`): only an `ffb_` token, issued less than `LINKED_TOKEN_DAYS` ago, counted from the link for tokens older than it (AirlineTokens has no last-used column); and the FlyFun user exists, is approved, and `tokens_valid_after` (rounded up to the second, as flyfun-common) is not after the token's `created`. FlyFun's users unreadable or not configured → 503, except in `DEBUG` where the check is skipped. This covers Apple tokens of a linked airline too: a FlyFun "log out everywhere" ends them.
-- **FlyFun's users** (`services/flyfun_users.py`): a separate engine on `FLYFUN_DB_*`, selecting only `users.id`, `approved`, `tokens_valid_after` (the grant allows nothing else; `test_the_three_column_grant_is_enough`). Connect 5 s, then the query 3 s (`QUERY_TIMEOUT_S`, `asyncio.wait_for`; the cleanup's `existing_ids` 30 s): past that, `FlyFunUsersUnavailable`, so 503 on a request and nothing deleted by the cleanup. Times compared as epoch seconds (`UNIX_TIMESTAMP` on our TIMESTAMP columns, FlyFun's naive DATETIME read as UTC).
-- **Cleanup** (`airline_link.delete_orphans`, at startup then daily, a task in the lifespan): deletes the airlines and key files of linked users that no longer exist in FlyFun, once a user has been missing on two runs at least 20 h apart (`_missing_since`, in memory: a restart only delays; a server restarted more than once every 20 h never confirms a missing user, so deletions wait until it stays up a day, which errs on the safe side). Deletes nothing if the users can't be read, if the table looks empty or holds none of our linked users (a wrong `FLYFUN_DB_NAME`, another app's users), or if more than max(1, a quarter of the links) would go at once. Losing keys can't be undone, hence the caution. Unapproved users keep their airline.
-- Tests: `tests/test_flyfun_signin.py` against `tests/fake_flyfun.py`, a fake that follows the contract, with FlyFun's `users` as a table in the test database.
+- **What we know of the user** is in the link, `AirlineUsers`: `user_id`, `handle` (FlyFun's name for this user when we ask about them, given at each redeem), and the last answer: `state`, `valid_after`, `checked`, `deleted_since` (epoch seconds).
+- **`POST airline/{id}/link`** `{ticket}`, with an `ffb_` token of the airline **issued in the last 10 minutes** (`FRESH_TOKEN_S`): its owner just signed in with Apple. Older: 403, before the ticket is used, and the app asks for Apple once. The unverified Apple-id Bearer is refused. 409 if the airline or the user is linked elsewhere, nothing changed; a user's own airline with no aircraft, passenger, flight or ticket is deleted (with its keys) and replaced. "No data" is judged in a new transaction that starts by locking both airlines: what was added while FlyFun answered is seen, and what comes later waits. Linking twice to the same user is a no-op. Tokens already issued stay.
+- **`POST airline/unlink`** `{identity_token, nonce}`: the owner takes the airline back with a new Sign in with Apple, whatever the state of the FlyFun account. Ends all the airline's tokens and gives a new one. No Bearer: the Apple id says which airline. An airline made by FlyFun sign-in has no Apple id, so it can't be unlinked. A FlyFun account of the same Apple id finds the airline again at its next sign-in.
+- **Every request on a linked airline** (`check_linked_access`) reads only our own database: an `ffb_` token, issued less than `LINKED_TOKEN_DAYS` ago, counted from the link for tokens older than it (AirlineTokens has no last-used column); `state` is `active`; and `valid_after` is not after the token's `created`. Any other `state` than `active`, `unknown` included, refuses access until the user signs in again with FlyFun, which writes a fresh answer. This covers Apple tokens of a linked airline too: a FlyFun "log out everywhere" ends them. If FlyFun hasn't answered for a week (`STALE_AFTER_S`): 503, except in `DEBUG`, or with `FLYFUN_SIGNIN` off: nobody asks then, and the last answer stays.
+- **The hourly question** (`airline_link.refresh`, at startup then every hour, a task in the lifespan): one `POST /auth/app-ticket/users` for all the links (`services/flyfun_users.py`, 500 handles a call), and the answers are stored. So a suspension, a deletion or "log out everywhere" takes up to an hour to reach boarding, and boarding works on when weather is down. Only new FlyFun sign-ins need weather. A sign-in that would make a new airline runs the same refresh first (`follow_merged_accounts`, so a merge since the last hour is followed); a lock keeps it and the hourly one from running together.
+- **Deleting an airline** (data and key files): only when FlyFun answers `deleted`, and again at least 20 h after the first time (`CONFIRM_AFTER_S`; `deleted_since` is stored, so a restart changes nothing). However many are deleted at once. `unknown`, no answer or an odd one deletes nothing; `unknown` refuses access until the user signs in again.
+- **Merged accounts**: FlyFun answers with the user the account became, and the link follows. A user without an airline who signs in before that is asked about first (`follow_merged_accounts`), so they don't get a second one. If both had an airline, both stay: signing in finds the survivor's, the other one works on the devices that have it.
+- Tests: `tests/test_flyfun_signin.py` against `tests/fake_flyfun.py`, a fake that follows the contract.
 
 ### SystemAuth
 Validates Bearer token matches `settings.SECRET`. Used for admin/system endpoints.
 
 ### No Auth
-`airline/create`, `airline/flyfun` and public `boardingpass/` endpoints need no Bearer token. `airline/create` verifies the Apple identity token in its body (`services/apple_identity.py`) and returns a new access token (`services/token_service.py`).
+`airline/create`, `airline/flyfun`, `airline/unlink` and public `boardingpass/` endpoints need no Bearer token. `airline/create` verifies the Apple identity token in its body (`services/apple_identity.py`) and returns a new access token (`services/token_service.py`).
 
 ## Routers (`app/routers/`)
 
@@ -147,6 +149,7 @@ All API routes use `settings.api_prefix` (default `/api/v1`):
 | Method | Path | Auth | Purpose |
 |--------|------|------|---------|
 | POST | `airline/create` | Apple identity token | Sign in: create the airline, get an access token |
+| POST | `airline/unlink` | Apple identity token | Disconnect the airline from FlyFun, get a new access token |
 | POST | `airline/{id}` | Airline | Rename airline |
 | DELETE | `airline/{id}/token` | Airline | Sign out (revoke this token) |
 | POST | `aircraft/create` | Airline | Create aircraft, or edit the one with the `aircraft_identifier` sent |
@@ -184,7 +187,18 @@ The rule: boarding runs next to FlyFun apps holding passport data, and a break-i
 - **Routes**: `tests/test_route_access.py` lists every route from the OpenAPI description. A route is either under `/airline/{airline_identifier}` (then it must answer 401 with no token or another airline's token) or in its `PUBLIC_ROUTES`, so a new public route is a visible choice.
 
 ### Limits (`core/limits.py`)
-Registration is open, so everything a caller sends or creates is bounded: request body 64 KB (413), text lengths in the request schemas (422), new airlines per address and day (429; address from Caddy's `X-Real-IP`, counted in memory, so one server process), rows per airline (409). Colors must be `rgb(r, g, b)` or `#rrggbb`: they go in the page's style sheet. Response schemas have no lengths, so older data can always be read.
+Registration is open, so everything a caller sends or creates is bounded: request body 64 KB (413), text lengths in the request schemas (422), new airlines per address and day (429; address from Caddy's `X-Real-IP`, counted in memory, so one server process), rows per airline (409, `MAX_ROWS`). Colors must be `rgb(r, g, b)` or `#rrggbb`: they go in the page's style sheet. Response schemas have no lengths, so older data can always be read.
+
+Requests are limited too (429 with `Retry-After`), per address before sign-in is checked and per airline after it, so nobody else can use up an airline's share:
+
+| What | Limit | Why this much |
+|---|---|---|
+| Any API or page request | 400 a minute | Real use peaks at 25 |
+| Writes | 250 a minute, 2,000 a day | A CSV import is up to 100 writes in a row |
+| Edits of an aircraft, flight or passenger | 60 a minute, 300 a day | Each rewrites the copies in up to `MAX_ROWS` flights and tickets, in the MySQL other apps share |
+| Passes and pages without sign-in (address only) | 60 a minute | Signing takes CPU; a group behind one address fits |
+
+A new router needs `dependencies=LIMITED` in `main.py` (`tests/test_limits.py` checks), and a new edit that rewrites copies calls `limit_edit`. The app shows a 429 as "The server refused the request" and doesn't retry.
 
 ### Localization
 Language detection: query param → Accept-Language → default `en`. Supports en/fr/de/es. Used by boarding pass HTML page for field labels and disclaimers.

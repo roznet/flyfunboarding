@@ -35,10 +35,13 @@ final class FakeServer : URLProtocol {
     /// Keyed by "METHOD /path", the path without the base url's /api/v1
     static var answers : [String:Answer] = [:]
     static var requests : [(request: URLRequest, body: Data?)] = []
+    /// Runs before a request is answered: what happens in the app meanwhile
+    static var beforeAnswer : (() -> Void)? = nil
 
     static func reset() {
         answers = [:]
         requests = []
+        beforeAnswer = nil
     }
     static func answer(_ key : String, _ status : Int = 200, json : Data) {
         answers[key] = .status(status, json)
@@ -76,6 +79,7 @@ final class FakeServer : URLProtocol {
             body = data
         }
         Self.requests.append((request, body))
+        Self.beforeAnswer?()
 
         let url = request.url!
         let path = url.path.replacingOccurrences(of: Self.base.path, with: "")
@@ -406,6 +410,18 @@ final class RemoteServiceTests : XCTestCase {
         await assertThrows(.sessionExpired) { try await remote.retrieveAircraftList() }
         XCTAssertTrue(store.expired)
         XCTAssertNil(store.token)
+    }
+
+    /// Several requests sent together: the first 401 ends the session, the next ones say the same
+    func testSessionExpiredByAnotherRequest() async {
+        FakeServer.answer("GET /airline/air1/aircraft/list", 401, json: Data("{\"detail\": \"expired\"}".utf8))
+        FakeServer.beforeAnswer = { [store] in store.sessionExpired() }
+        await assertThrows(.sessionExpired) { try await remote.retrieveAircraftList() }
+        // but not once signed in again meanwhile
+        store.token = "ffb_test"
+        FakeServer.beforeAnswer = { [store] in store.token = "ffb_new" }
+        await assertThrows(.server(status: 401)) { try await remote.retrieveAircraftList() }
+        XCTAssertEqual(store.token, "ffb_new")
     }
 
     func testUnexpectedResponse() async {

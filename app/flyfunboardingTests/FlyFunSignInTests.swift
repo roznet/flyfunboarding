@@ -155,6 +155,71 @@ final class FlyFunSignInTests : XCTestCase {
         XCTAssertEqual(requests("/auth/app-ticket").count, 2, "one ticket per call, each used once")
     }
 
+    /// The server links only with a token of the last minutes: the device's is older
+    func testConnectingAsksForAppleOnce() async throws {
+        store.currentAirline = airline("old1", apple: "001234.test.1234")
+        store.token = "ffb_old"
+        try answerFlyFun("new1", token: "ffb_new")
+        FakeServer.answer("POST /airline/old1/link", 403, json: Data("{\"detail\": \"sign in again\"}".utf8))
+
+        let outcome = try await signInAndConnect()
+
+        guard case .oldAirlineNeedsApple(let found) = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(found.airline.airlineIdentifier, "new1")
+        XCTAssertEqual(store.token, "ffb_old", "nothing changed yet")
+        XCTAssertFalse(store.expired)
+    }
+
+    // MARK: - The account screen, with Sign in with Apple
+
+    func proof(_ user : String) -> AppleProof {
+        return AppleProof(user: user, identityToken: "apple-identity", nonce: BoardingAppleNonce(raw: "raw-nonce-0123456789"))
+    }
+
+    func testConnectWithApple() async throws {
+        let old = airline("old1", apple: "001234.test.1234")
+        store.currentAirline = old
+        store.token = "ffb_old"
+        try FakeServer.answer("POST /airline/create", with: Airline.Session(airline: old, token: "ffb_fresh"))
+        try FakeServer.answer("POST /airline/old1/link", with: old)
+
+        try await signIn.linkCurrentAirline(with: proof("001234.test.1234"))
+
+        XCTAssertEqual(requests("/link").first?.request.value(forHTTPHeaderField: "Authorization"), "Bearer ffb_fresh")
+        XCTAssertEqual(store.token, "ffb_fresh")
+    }
+
+    func testDisconnectWithApple() async throws {
+        let mine = airline("old1", apple: "001234.test.1234")
+        store.currentAirline = mine
+        store.token = "ffb_old"
+        try FakeServer.answer("POST /airline/unlink", with: Airline.Session(airline: mine, token: "ffb_after"))
+
+        try await signIn.unlinkCurrentAirline(with: proof("001234.test.1234"))
+
+        let sent = requests("/airline/unlink")
+        XCTAssertEqual(json(sent.first?.body)?["identity_token"] as? String, "apple-identity")
+        XCTAssertEqual(json(sent.first?.body)?["nonce"] as? String, "raw-nonce-0123456789")
+        XCTAssertNil(sent.first?.request.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertEqual(store.token, "ffb_after", "the server ended the old one")
+    }
+
+    /// It would start the session of another airline
+    func testAnotherAppleIDChangesNothing() async throws {
+        store.currentAirline = airline("old1", apple: "001234.test.1234")
+        store.token = "ffb_old"
+        for action in [signIn.linkCurrentAirline(with:), signIn.unlinkCurrentAirline(with:)] {
+            do {
+                try await action(proof("009999.other.9999"))
+                XCTFail("did not throw")
+            } catch {
+                XCTAssertEqual(error as? FlyFunSignInError, .otherAppleID)
+            }
+        }
+        XCTAssertTrue(FakeServer.requests.isEmpty)
+        XCTAssertEqual(store.token, "ffb_old")
+    }
+
     func testOldTokenIsKeptWhenTheLinkIsRefused() async throws {
         store.currentAirline = airline("old1", apple: "001234.test.1234")
         store.token = "ffb_old"

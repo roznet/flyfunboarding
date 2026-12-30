@@ -63,7 +63,7 @@ struct Airline: Codable{
         return Airline(airlineName: newName, appleIdentifier: self.appleIdentifier, airlineId: self.airlineId, airlineIdentifier: self.airlineIdentifier)
     }
     
-    /// Body of airline/create
+    /// Body of airline/create, and of airline/unlink (without a name)
     struct SignIn : Codable {
         let identityToken : String
         let nonce : String

@@ -82,10 +82,13 @@ protocol RemoteSessionStore : AnyObject {
     func sessionExpired()
     /// The airline is now known to be linked to the FlyFun account on this device (#24)
     func linkedToFlyFun(airlineIdentifier: String)
+    /// Its owner took it back from the FlyFun account
+    func unlinkedFromFlyFun()
 }
 
 extension RemoteSessionStore {
     func linkedToFlyFun(airlineIdentifier: String) {}
+    func unlinkedFromFlyFun() {}
 }
 
 /// Every call to the boarding server.
@@ -212,6 +215,12 @@ final class RemoteService {
                 self.store.sessionExpired()
                 throw RemoteError.sessionExpired
             }
+            // several requests at once: another one's 401 ended the session just before
+            if expiresSession && httpResponse.statusCode == 401
+                && request.value(forHTTPHeaderField: "Authorization") != nil
+                && self.store.authorizationBearer == nil {
+                throw RemoteError.sessionExpired
+            }
             throw RemoteError.server(status: httpResponse.statusCode)
         }
         return data
@@ -285,7 +294,9 @@ final class RemoteService {
         return session
     }
 
-    /// Links an airline to the FlyFun user of the ticket, with that airline's own `ffb_` token
+    /// Links an airline to the FlyFun user of the ticket, with that airline's own `ffb_` token,
+    /// issued in the last minutes: with an older one the server wants the owner to sign in with
+    /// Apple again first (`needsApple`), and nothing changed
     func link(airlineIdentifier : String, token : String, ticket : String) async throws -> Airline {
         let request = try self.request(point: "airline/\(airlineIdentifier)/link", method: "POST",
                                        body: Airline.Link(ticket: ticket), bearer: "Bearer \(token)")
@@ -303,9 +314,22 @@ final class RemoteService {
                 self.store.sessionExpired()
             }
             throw FlyFunSignInError.oldTokenRefused
+        } catch RemoteError.server(status: 403) {
+            throw FlyFunSignInError.needsApple
         } catch RemoteError.server(status: 409) {
             throw FlyFunSignInError.linkedElsewhere
         }
+    }
+
+    /// Takes the airline of this Apple user back from the FlyFun account it is linked to. The
+    /// server ends all the airline's sessions, on every device, and gives a new one.
+    func unlink(identityToken: String, nonce: BoardingAppleNonce) async throws {
+        let proof = Airline.SignIn(identityToken: identityToken, nonce: nonce.raw, airlineName: nil)
+        let session : Airline.Session = try await self.post("airline/unlink", proof, authorized: false)
+        guard session.airline.validAirline else { throw RemoteError.unexpectedResponse }
+        Logger.net.info("Airline disconnected from FlyFun")
+        self.store.unlinkedFromFlyFun()
+        self.store.signedIn(session: session)
     }
 
     /// Whether the airline accepts this token (GET of the airline, nothing changed)

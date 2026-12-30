@@ -153,6 +153,12 @@ final class AccountModel : RemoteSessionStore {
         Settings.shared.sessionExpired()
         self.sessionChanged()
     }
+    func unlinkedFromFlyFun() {
+        Settings.shared.flyfunLinkedAirline = ""
+        DispatchQueue.main.async {
+            self.isLinkedToFlyFun = false
+        }
+    }
     func linkedToFlyFun(airlineIdentifier: String) {
         Settings.shared.flyfunLinkedAirline = airlineIdentifier
         DispatchQueue.main.async {

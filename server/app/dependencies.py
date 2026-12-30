@@ -5,11 +5,12 @@ Uses dependency injection instead of middleware for better type safety and testa
 """
 import secrets
 from typing import Annotated
-from fastapi import Depends, Header, Path, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Path, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_db
 from app.config import settings
+from app.core.limits import limit_airline
 from app.database.tables import airlines
 from app.services import airline_link, token_service
 from sqlalchemy import select
@@ -24,14 +25,17 @@ class AirlineContext:
         airline_identifier: str,
         airline_data: dict,
         token_id: int | None = None,
+        token_issued: int | None = None,
     ):
         self.airline_id = airline_id
         self.airline_identifier = airline_identifier
         self.airline_data = airline_data  # JSON data from database
         self.token_id = token_id  # None when authenticated with a legacy Apple id
+        self.token_issued = token_issued  # epoch seconds, None as token_id
 
 
 async def get_airline_context(
+    request: Request,
     airline_identifier: Annotated[str, Path(description="Airline identifier from URL")],
     authorization: Annotated[str | None, Header()] = None,
     db: Annotated[AsyncSession, Depends(get_db)] = None,
@@ -99,12 +103,14 @@ async def get_airline_context(
 
     # An airline of a FlyFun user: token age, and the user still there and signed in
     await airline_link.check_linked_access(airline_id, found, db)
+    limit_airline(request, airline_id)
 
     return AirlineContext(
         airline_id=airline_id,
         airline_identifier=airline_identifier,
         airline_data=airline_json,
         token_id=found[0] if found else None,
+        token_issued=found[1] if found else None,
     )
 
 

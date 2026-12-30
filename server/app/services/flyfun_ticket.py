@@ -27,6 +27,7 @@ TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 # A ticket is a JWT today, but the contract says opaque: only refuse what can't be one, so a
 # junk request doesn't spend one of FlyFun's redeem calls (60 a minute for all of boarding)
 _TICKET = re.compile(r"^[A-Za-z0-9._~+/=-]{16,2048}$")
+_HANDLE = re.compile(r"^[0-9a-f]{64}$")
 
 # FlyFun answers at most 60 redeem calls a minute from this server, whoever they are for.
 # Without a limit here, one caller sending junk tickets would stop everyone else signing in.
@@ -56,14 +57,23 @@ class FlyFunUser:
     provider: str
     # The Apple subject, only when the FlyFun account is an Apple one
     apple_sub: str | None
+    # FlyFun's name for this user when we ask about them later (services/flyfun_users.py)
+    handle: str
 
 
 def looks_like_ticket(ticket: str) -> bool:
     return len(ticket) <= MAX_TICKET_LENGTH and _TICKET.fullmatch(ticket) is not None
 
 
-def redeem_url() -> str:
-    return settings.FLYFUN_URL.rstrip("/") + REDEEM_PATH
+async def post(path: str, body: dict) -> httpx.Response:
+    """A call to FlyFun: TLS checked (httpx default), no redirects, no cookies, fixed address."""
+    url = settings.FLYFUN_URL.rstrip("/") + path
+    if not url.startswith("https://") and not settings.DEBUG:
+        raise FlyFunUnavailable()  # also refused at startup (Settings.flyfun_problems)
+    async with httpx.AsyncClient(
+        transport=transport, timeout=TIMEOUT, follow_redirects=False, trust_env=False
+    ) as client:
+        return await client.post(url, json=body)
 
 
 async def redeem(ticket: str, caller: str) -> FlyFunUser:
@@ -77,15 +87,8 @@ async def redeem(ticket: str, caller: str) -> FlyFunUser:
     if refused_tickets.used(caller) >= refused_tickets.limit or not redeem_calls.allow(caller):
         raise TooManySignIns()
 
-    url = redeem_url()
-    if not url.startswith("https://") and not settings.DEBUG:
-        raise FlyFunUnavailable()  # also refused at startup (Settings.flyfun_problems)
     try:
-        # TLS checked (httpx default), no redirects, no cookies kept, fixed URL
-        async with httpx.AsyncClient(
-            transport=transport, timeout=TIMEOUT, follow_redirects=False, trust_env=False
-        ) as client:
-            response = await client.post(url, json={"app": settings.FLYFUN_APP, "ticket": ticket})
+        response = await post(REDEEM_PATH, {"app": settings.FLYFUN_APP, "ticket": ticket})
     except httpx.HTTPError as e:
         logger.error("FlyFun ticket redeem failed: %s", type(e).__name__)
         raise FlyFunUnavailable() from e
@@ -106,7 +109,7 @@ async def redeem(ticket: str, caller: str) -> FlyFunUser:
 def _parse_user(response: httpx.Response) -> FlyFunUser:
     try:
         body = response.json()
-        user_id, provider = body["user_id"], body["provider"]
+        user_id, provider, handle = body["user_id"], body["provider"], body["handle"]
         sub = body.get("provider_sub")
     except (ValueError, KeyError, TypeError) as e:
         logger.error("FlyFun ticket redeem: unexpected answer")
@@ -116,6 +119,8 @@ def _parse_user(response: httpx.Response) -> FlyFunUser:
         and 0 < len(user_id) <= 64
         and isinstance(provider, str)
         and (sub is None or isinstance(sub, str))
+        and isinstance(handle, str)
+        and _HANDLE.fullmatch(handle) is not None
     )
     if not valid:
         logger.error("FlyFun ticket redeem: unexpected answer")
@@ -130,4 +135,4 @@ def _parse_user(response: httpx.Response) -> FlyFunUser:
         and not sub.startswith(KEY_NAME_PREFIX)
         else None
     )
-    return FlyFunUser(user_id=user_id, provider=provider, apple_sub=apple_sub)
+    return FlyFunUser(user_id=user_id, provider=provider, apple_sub=apple_sub, handle=handle)

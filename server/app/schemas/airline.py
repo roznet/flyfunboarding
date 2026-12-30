@@ -83,3 +83,10 @@ class FlyFunLink(BaseJsonModel):
     """Request schema of airline/{id}/link."""
 
     ticket: str = Field(..., description="FlyFun app ticket for boarding", max_length=2048)
+
+
+class AppleProof(BaseJsonModel):
+    """Request schema of airline/unlink: a new Sign in with Apple, as in airline/create."""
+
+    identity_token: str = Field(..., description="Identity token", max_length=8192)
+    nonce: str = Field(..., description="Raw nonce", min_length=16, max_length=256)

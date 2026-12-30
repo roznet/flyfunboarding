@@ -12,7 +12,7 @@ Start with `designs/INDEX.md`. The live docs are `server-architecture.md`, `ios-
 |---|---|
 | `app/flyfunboarding/Source/` | App code. Server calls are all in `RemoteService.swift` |
 | `app/flyfunboardingTests/` | Unit tests, and `serverContractTests` (opt-in, needs a local server) |
-| `app/appstore/` | App Store description and privacy text |
+| `app/appstore/` | App Store description, privacy text and label, notes for App Review (not built, no iOS CI) |
 | `server/app/`, `server/tests/` | The API and its tests |
 | `images/` | Wallet pass images, mounted by the server's container (not baked in the image) |
 | `release-notes/` | App Store "What's New", one `ios-X.Y.txt` per version |
@@ -50,16 +50,17 @@ xcodebuild test -project app/flyfunboarding.xcodeproj -scheme flyfunboarding \
 Local server for the simulator and the contract test: `/devserver` (https on 8443, tmux `boarding`).
 
 CI: `server-tests.yml` runs the server's suite on PRs and `main`. `ios-build.yml` only
-compiles the app and its tests, on pushes to cloud branches (`claude/**`) touching `app/`: no
-test runs there. The unit tests run on the Mac before a merge and a release, and nightly on
-`main` (`ios-nightly.yml`, not the contract test), which opens no issue when red: check its
-last run when reporting status or releasing. The review bot only reads code.
+compiles the app and its tests, on pushes to cloud branches (`claude/**`) touching `app/`
+outside `app/appstore/`: no test runs there. The unit tests run on the Mac before a merge and
+a release, and nightly on `main` (`ios-nightly.yml`, not the contract test), which opens no
+issue when red: check its last run when reporting status or releasing. The review bot only
+reads code.
 
 ## Things that bite
 
 - **A break-in here must not help anyone into another FlyFun app** (they hold passport data).
-  Boarding never has `JWT_SECRET` or another app's key, the shared database's password (or
-  more than the columns #22 names), a FlyFun login (session JWT or cookie, not even in a log),
+  Boarding never has `JWT_SECRET` or another app's key, the shared database's password or any
+  access to FlyFun's tables, a FlyFun login (session JWT or cookie, not even in a log),
   or anything about a passenger beyond a name. Breaking this is a Critical finding. How the
   server keeps to it: `designs/server-architecture.md`, "Security".
 - **App and server are released separately, and old app versions stay in use.** The server

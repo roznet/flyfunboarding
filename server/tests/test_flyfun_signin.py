@@ -10,9 +10,9 @@ import secrets
 import time
 import uuid
 
+import httpx
 import pytest
 from sqlalchemy import select, text
-from sqlalchemy.exc import DBAPIError
 
 from app.config import Settings, settings
 from app.database.connection import AsyncSessionLocal, engine
@@ -28,22 +28,18 @@ DAY = 24 * 3600
 
 @pytest.fixture
 async def flyfun(monkeypatch, tmp_path, client):
-    """FlyFun sign-in on, FlyFun's users in this test database, its redeem faked."""
+    """FlyFun sign-in on, against the fake one. Starts without the links of other tests."""
     monkeypatch.setattr(settings, "FLYFUN_SIGNIN", True)
     monkeypatch.setattr(settings, "FLYFUN_URL", "https://flyfun.example.invalid")
-    for name in ("HOST", "PORT", "USER", "PASSWORD", "NAME"):
-        monkeypatch.setattr(settings, f"FLYFUN_DB_{name}", getattr(settings, f"DB_{name}"))
     monkeypatch.setattr(settings, "KEYS_PATH", tmp_path / "keys")
-    await flyfun_users.dispose()
     async with engine.begin() as conn:
         await conn.execute(text(CREATE_USERS))
+        await conn.execute(airline_users.delete())  # refresh looks at every link
     fake = FakeFlyFun(engine.begin)
     monkeypatch.setattr(flyfun_ticket, "transport", fake.transport())
     flyfun_ticket.redeem_calls._events.clear()
     flyfun_ticket.refused_tickets._events.clear()
-    airline_link._missing_since.clear()
     yield fake
-    await flyfun_users.dispose()
 
 
 def bearer(token):
@@ -86,6 +82,29 @@ async def add_aircraft(client, api, airline, token):
     )
     assert response.status_code == 200, response.text
     return response.json()
+
+
+async def age_tokens(airline, seconds):
+    """As if this airline's tokens had been issued `seconds` earlier."""
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE AirlineTokens SET created = created - INTERVAL :s SECOND"
+                " WHERE airline_id = :a"
+            ),
+            {"s": seconds, "a": airline["airline_id"]},
+        )
+
+
+async def refresh(now=None):
+    """The hourly question to FlyFun."""
+    async with AsyncSessionLocal() as db:
+        return await airline_link.refresh(db, now)
+
+
+async def unlink(client, api, apple_id):
+    body = {"identity_token": identity_token(apple_id), "nonce": NONCE}
+    return await client.post(f"{api}/airline/unlink", json=body)
 
 
 async def link_row(airline_id):
@@ -308,6 +327,8 @@ async def test_flyfun_unreachable_is_503(client, api, flyfun):
         {"user_id": "", "provider": "email"},
         ["x"],
         {"user_id": "u" * 65, "provider": "x"},
+        {"user_id": "u", "provider": "email"},  # no handle
+        {"user_id": "u", "provider": "email", "handle": "short"},
     ],
 )
 async def test_an_odd_answer_is_503(client, api, flyfun, body):
@@ -441,29 +462,152 @@ async def test_user_a_cannot_reach_or_link_user_b(client, api, flyfun):
     assert (await link_row(airline_b["airline_id"])).user_id == b
 
 
+async def test_link_needs_a_recent_sign_in(client, api, flyfun):
+    apple_id = apple_sub()
+    apple = await apple_sign_in(client, api, apple_id)
+    await age_tokens(apple, 11 * 60)
+    user = await flyfun.add_user()
+    response = await link(client, api, apple, apple["token"], flyfun.ticket(user))
+    assert response.status_code == 403
+    assert flyfun.redeem_calls == 0
+    assert await link_row(apple["airline_id"]) is None
+    assert await get(client, api, apple, apple["token"]) == 200  # and it still works
+
+    again = await apple_sign_in(client, api, apple_id)
+    response = await link(client, api, again, again["token"], flyfun.ticket(user))
+    assert response.status_code == 200, response.text
+
+
+async def test_an_airline_that_got_data_meanwhile_is_not_replaced(client, api, flyfun, monkeypatch):
+    """An aircraft added while FlyFun answers: the airline isn't empty any more."""
+    user = await flyfun.add_user()
+    own = await sign_in(client, api, flyfun.ticket(user))
+    apple = await apple_sign_in(client, api, apple_sub())
+
+    async def slow_flyfun(request):
+        response = await flyfun.handler(request)
+        await add_aircraft(client, api, own, own["token"])
+        return response
+
+    monkeypatch.setattr(flyfun_ticket, "transport", httpx.MockTransport(slow_flyfun))
+    response = await link(client, api, apple, apple["token"], flyfun.ticket(user))
+    assert response.status_code == 409
+    assert await json_of(own["airline_id"]) is not None
+    assert (await link_row(own["airline_id"])).user_id == user
+
+
+async def test_an_aircraft_added_while_linking_waits(client, api, flyfun):
+    """Once linking has the airline, nothing can be added to it and lost."""
+    user = await flyfun.add_user()
+    own = await sign_in(client, api, flyfun.ticket(user))
+    apple = await apple_sign_in(client, api, apple_sub())
+    async with engine.connect() as adding:
+        await adding.execute(
+            text(
+                "INSERT INTO Aircrafts (airline_id, aircraft_identifier, json_data)"
+                " VALUES (:a, :i, '{}')"
+            ),
+            {"a": own["airline_id"], "i": str(uuid.uuid4())},
+        )
+        linking = asyncio.create_task(
+            link(client, api, apple, apple["token"], flyfun.ticket(user))
+        )
+        await asyncio.sleep(0.3)
+        assert not linking.done()
+        await adding.commit()
+    assert (await linking).status_code == 409
+    assert await json_of(own["airline_id"]) is not None
+
+
+# --- Unlinking ---------------------------------------------------------------------------
+
+
+async def test_the_owner_unlinks_with_apple(client, api, flyfun):
+    apple_id = apple_sub()
+    apple = await apple_sign_in(client, api, apple_id)
+    await add_aircraft(client, api, apple, apple["token"])
+    user = await flyfun.add_user()
+    await link(client, api, apple, apple["token"], flyfun.ticket(user))
+    theirs = await sign_in(client, api, flyfun.ticket(user))
+    assert theirs["airline_id"] == apple["airline_id"]
+    await flyfun.set_user(user, approved=False)
+    await refresh()
+
+    response = await unlink(client, api, apple_id)  # whatever the state of that account
+    assert response.status_code == 200, response.text
+    mine = response.json()
+    assert mine["airline_id"] == apple["airline_id"]
+    assert await link_row(apple["airline_id"]) is None
+    assert await get(client, api, apple, apple["token"]) == 401
+    assert await get(client, api, apple, theirs["token"]) == 401
+    assert await get(client, api, mine, mine["token"]) == 200
+    # The old unverified Apple id doesn't come back
+    assert await get(client, api, mine, apple_id) == 401
+
+    await flyfun.set_user(user, approved=True)
+    other = await sign_in(client, api, flyfun.ticket(user))
+    assert other["airline_id"] != apple["airline_id"]
+
+
+async def test_unlink_refusals(client, api, flyfun, monkeypatch):
+    apple_id = apple_sub()
+    apple = await apple_sign_in(client, api, apple_id)
+    assert (await unlink(client, api, apple_id)).status_code == 404  # not linked
+    assert await get(client, api, apple, apple["token"]) == 200
+    assert (await unlink(client, api, apple_sub())).status_code == 404  # no airline
+    body = {"identity_token": "x.y.z", "nonce": NONCE}
+    assert (await client.post(f"{api}/airline/unlink", json=body)).status_code == 401
+    monkeypatch.setattr(settings, "FLYFUN_SIGNIN", False)
+    assert (await unlink(client, api, apple_id)).status_code == 404
+
+
 # --- Ending access -----------------------------------------------------------------------
 
 
-async def test_deleted_or_unapproved_user_loses_access(client, api, flyfun):
+async def test_suspended_or_deleted_user_loses_access(client, api, flyfun):
     user = await flyfun.add_user()
     airline = await sign_in(client, api, flyfun.ticket(user))
     await flyfun.set_user(user, approved=False)
+    await refresh()
     assert await get(client, api, airline, airline["token"]) == 401
     await flyfun.set_user(user, approved=True)
+    await refresh()
     assert await get(client, api, airline, airline["token"]) == 200
     await flyfun.delete_user(user)
+    await refresh()
     assert await get(client, api, airline, airline["token"]) == 401
+
+
+async def test_requests_dont_ask_flyfun(client, api, flyfun):
+    airline = await sign_in(client, api, flyfun.ticket(await flyfun.add_user()))
+    calls = len(flyfun.users_calls)
+    flyfun.down = True
+    assert await get(client, api, airline, airline["token"]) == 200
+    assert len(flyfun.users_calls) == calls
+
+
+async def test_signing_in_again_after_a_suspension_works_at_once(client, api, flyfun):
+    user = await flyfun.add_user()
+    airline = await sign_in(client, api, flyfun.ticket(user))
+    await flyfun.set_user(user, approved=False)
+    await refresh()
+    await flyfun.set_user(user, approved=True)
+    again = await sign_in(client, api, flyfun.ticket(user))
+    assert again["airline_id"] == airline["airline_id"]
+    assert await get(client, api, again, again["token"]) == 200
 
 
 async def test_log_out_everywhere_ends_older_tokens(client, api, flyfun):
     user = await flyfun.add_user()
     airline = await sign_in(client, api, flyfun.ticket(user))
-    apple_token_check = await get(client, api, airline, airline["token"])
-    assert apple_token_check == 200
     await flyfun.log_out_everywhere(user)
+    await refresh()
     assert await get(client, api, airline, airline["token"]) == 401
     await asyncio.sleep(1.1)  # tickets from the next second on are fine
     again = await sign_in(client, api, flyfun.ticket(user))
+    assert await get(client, api, again, again["token"]) == 200
+    assert await get(client, api, airline, airline["token"]) == 401  # still
+    await refresh()
     assert await get(client, api, again, again["token"]) == 200
 
 
@@ -473,6 +617,7 @@ async def test_log_out_everywhere_also_ends_apple_tokens_of_a_linked_airline(cli
     user = await flyfun.add_user(provider="apple", provider_sub=sub)
     await sign_in(client, api, flyfun.ticket(user))
     await flyfun.log_out_everywhere(user)
+    await refresh()
     assert await get(client, api, apple, apple["token"]) == 401
 
 
@@ -520,202 +665,203 @@ async def test_unlinked_apple_tokens_dont_expire(client, api, flyfun):
     assert await get(client, api, apple, apple["token"]) == 200
 
 
-async def test_users_unreadable_is_503(client, api, flyfun, monkeypatch):
+async def test_the_last_answer_holds_for_a_week(client, api, flyfun, monkeypatch):
     airline = await sign_in(client, api, flyfun.ticket(await flyfun.add_user()))
-    monkeypatch.setattr(settings, "FLYFUN_DB_PASSWORD", "wrong-" + secrets.token_hex(4))
-    monkeypatch.setattr(settings, "FLYFUN_DB_NAME", "no_such_db")
-    await flyfun_users.dispose()
-    assert await get(client, api, airline, airline["token"]) == 503
 
-
-async def test_users_too_slow_is_503(client, api, flyfun, monkeypatch):
-    airline = await sign_in(client, api, flyfun.ticket(await flyfun.add_user()))
-    assert await get(client, api, airline, airline["token"]) == 200
-    # 0: wait_for gives up before the query has run, as a hung query would after 3 s
-    monkeypatch.setattr(flyfun_users, "QUERY_TIMEOUT_S", 0)
-    assert await get(client, api, airline, airline["token"]) == 503
-
-
-async def test_users_not_configured(client, api, flyfun, monkeypatch):
-    airline = await sign_in(client, api, flyfun.ticket(await flyfun.add_user()))
-    monkeypatch.setattr(settings, "FLYFUN_DB_HOST", "")
-    assert await get(client, api, airline, airline["token"]) == 503
-    monkeypatch.setattr(settings, "DEBUG", True)
-    assert await get(client, api, airline, airline["token"]) == 200
-
-
-def test_production_refuses_to_start_without_the_users_check():
-    on = {"FLYFUN_SIGNIN": True, "_env_file": None}
-    assert Settings(**on).flyfun_problems()
-    assert not Settings(**on, DEBUG=True).flyfun_problems()
-    assert not Settings(_env_file=None).flyfun_problems()  # off
-    configured = {**on, "FLYFUN_DB_HOST": "h", "FLYFUN_DB_USER": "u", "FLYFUN_DB_NAME": "n"}
-    assert not Settings(**configured).flyfun_problems()
-    assert Settings(**configured, FLYFUN_URL="http://flyfun.example.invalid").flyfun_problems()
-
-
-async def test_the_three_column_grant_is_enough(client, flyfun, monkeypatch):
-    """A MySQL user that may read users.id, approved and tokens_valid_after only."""
-    name, password = f"ffbtest{secrets.token_hex(4)}", secrets.token_hex(16)
-    database = settings.DB_NAME
-    async with engine.begin() as conn:
-        await conn.execute(text(f"CREATE USER '{name}'@'%' IDENTIFIED BY '{password}'"))
-        await conn.execute(
-            text(
-                "GRANT SELECT (id, approved, tokens_valid_after)"
-                f" ON `{database}`.users TO '{name}'@'%'"
-            )
-        )
-    try:
-        user = await flyfun.add_user()
-        monkeypatch.setattr(settings, "FLYFUN_DB_USER", name)
-        monkeypatch.setattr(settings, "FLYFUN_DB_PASSWORD", password)
-        await flyfun_users.dispose()
-        state = await flyfun_users.user_state(user)
-        assert state is not None and state.approved
-        total, found = await flyfun_users.existing_ids([user, "missing"])
-        assert total >= 1 and found == {user}
-        # and nothing more: the email column is out of reach
-        bad = settings.get_flyfun_users_url()
-        from sqlalchemy.ext.asyncio import create_async_engine
-        from sqlalchemy.pool import NullPool
-
-        limited = create_async_engine(bad, poolclass=NullPool)
-        with pytest.raises(DBAPIError):
-            async with limited.connect() as conn:
-                await conn.execute(text("SELECT email FROM users LIMIT 1"))
-        await limited.dispose()
-    finally:
-        await flyfun_users.dispose()
+    async def last_answer(days):
         async with engine.begin() as conn:
-            await conn.execute(text(f"DROP USER '{name}'@'%'"))
+            await conn.execute(airline_users.update().values(checked=time.time() - days * DAY))
+
+    await last_answer(6)
+    assert await get(client, api, airline, airline["token"]) == 200
+    await last_answer(8)
+    assert await get(client, api, airline, airline["token"]) == 503
+    # turned off (a rollback): nobody asks FlyFun, so the last answer goes on
+    monkeypatch.setattr(settings, "FLYFUN_SIGNIN", False)
+    assert await get(client, api, airline, airline["token"]) == 200
+    monkeypatch.setattr(settings, "FLYFUN_SIGNIN", True)
+    await refresh()
+    assert await get(client, api, airline, airline["token"]) == 200
 
 
-# --- Cleanup of deleted FlyFun users -----------------------------------------------------
+def test_production_refuses_http():
+    on = {"FLYFUN_SIGNIN": True, "_env_file": None}
+    http = {"FLYFUN_URL": "http://flyfun.example.invalid"}
+    assert not Settings(**on).flyfun_problems()
+    assert Settings(**on, **http).flyfun_problems()
+    assert not Settings(**on, **http, DEBUG=True).flyfun_problems()
 
 
-@pytest.fixture
-async def only_these_links(flyfun):
-    """The cleanup looks at every link: start without those of other tests."""
-    async with engine.begin() as conn:
-        await conn.execute(airline_users.delete())
-    yield
+def test_no_setting_reaches_flyfuns_database():
+    assert not [name for name in Settings.model_fields if name.startswith("FLYFUN_DB")]
 
 
-async def cleanup(now=None):
-    async with AsyncSessionLocal() as db:
-        return await airline_link.delete_orphans(db, now)
+# --- What became of FlyFun users ---------------------------------------------------------
 
 
-async def cleanup_twice():
-    """Two daily runs: a missing user is only deleted when the second one confirms it."""
-    now = time.time()
-    first = await cleanup(now)
-    assert first == 0
-    return await cleanup(now + airline_link.CONFIRM_AFTER)
+CONFIRMED = airline_link.CONFIRM_AFTER_S + 1
 
 
-async def test_cleanup_deletes_airlines_of_deleted_users(client, api, flyfun, only_these_links):
-    kept_user, gone_user = await flyfun.add_user(), await flyfun.add_user()
-    kept = await sign_in(client, api, flyfun.ticket(kept_user))
+async def test_airlines_of_deleted_users_go_once_confirmed(client, api, flyfun, caplog):
+    kept = await sign_in(client, api, flyfun.ticket(await flyfun.add_user()))
+    gone_user = await flyfun.add_user()
     gone = await sign_in(client, api, flyfun.ticket(gone_user))
-    for _ in range(4):  # enough links that one going isn't "too many"
-        await sign_in(client, api, flyfun.ticket(await flyfun.add_user()))
+    await client.get(
+        f"{api}/airline/{gone['airline_identifier']}/keys", headers=bearer(gone["token"])
+    )
+    key_file = settings.KEYS_PATH / f"{(await json_of(gone['airline_id']))['key_name']}.pem"
+    await flyfun.delete_user(gone_user)
+
+    now = time.time()
+    assert await refresh(now) == 0
+    assert "1 of 2 linked users are deleted" in caplog.text
+    assert await refresh(now + airline_link.CONFIRM_AFTER_S - 60) == 0
+    assert key_file.exists() and await json_of(gone["airline_id"]) is not None
+    assert await refresh(now + CONFIRMED) == 1
+    assert not key_file.exists() and await json_of(gone["airline_id"]) is None
+    assert await json_of(kept["airline_id"]) is not None
+
+
+async def test_every_deleted_user_goes_however_many(client, api, flyfun):
+    """All of the linked users, too: nothing holds a deletion back for good."""
+    users = [await flyfun.add_user() for _ in range(4)]
+    airlines_ = [await sign_in(client, api, flyfun.ticket(user)) for user in users]
+    for user in users:
+        await flyfun.delete_user(user)
+    now = time.time()
+    assert await refresh(now) == 0
+    assert await refresh(now + CONFIRMED) == 4
+    assert [await json_of(airline["airline_id"]) for airline in airlines_] == [None] * 4
+
+
+@pytest.mark.parametrize("answer", ["down", 404, 429, 503, 302, {}, {"users": {}}, "unknown"])
+async def test_nothing_is_deleted_without_a_clear_answer(client, api, flyfun, answer):
+    user = await flyfun.add_user()
+    airline = await sign_in(client, api, flyfun.ticket(user))
+    await flyfun.delete_user(user)
+    now = time.time()
+    if answer == "down":
+        flyfun.down = True
+    elif answer == "unknown":
+        flyfun.handles.clear()  # a wrong or restored FlyFun
+    elif isinstance(answer, int):
+        flyfun.users_answer = answer
+    else:
+        flyfun.users_body = answer
+    for later in (0, CONFIRMED, 2 * CONFIRMED):
+        if answer == "unknown":
+            assert await refresh(now + later) == 0
+        else:
+            with pytest.raises(flyfun_users.FlyFunUsersUnavailable):
+                await refresh(now + later)
+    assert await json_of(airline["airline_id"]) is not None
+
+
+async def test_another_answer_starts_the_wait_again(client, api, flyfun):
+    user = await flyfun.add_user()
+    airline = await sign_in(client, api, flyfun.ticket(user))
+    handle = flyfun.handle(user)
+    now = time.time()
+    flyfun.handles[handle] = "nobody"
+    assert await refresh(now) == 0
+    flyfun.handles[handle] = user  # back
+    assert await refresh(now + 60) == 0
+    flyfun.handles[handle] = "nobody"
+    assert await refresh(now + CONFIRMED) == 0
+    assert await json_of(airline["airline_id"]) is not None
+
+
+async def test_unlinked_while_flyfun_answers_is_not_deleted(client, api, flyfun, monkeypatch):
+    apple_id = apple_sub()
+    apple = await apple_sign_in(client, api, apple_id)
+    user = await flyfun.add_user()
+    await link(client, api, apple, apple["token"], flyfun.ticket(user))
+    await flyfun.delete_user(user)
+    now = time.time()
+    await refresh(now)
+
+    async def slow_flyfun(request):
+        response = await flyfun.handler(request)
+        assert (await unlink(client, api, apple_id)).status_code == 200
+        return response
+
+    monkeypatch.setattr(flyfun_ticket, "transport", httpx.MockTransport(slow_flyfun))
+    assert await refresh(now + CONFIRMED) == 0
+    assert await json_of(apple["airline_id"]) is not None
+
+
+async def test_a_merged_account_keeps_its_airline(client, api, flyfun):
+    absorbed, survivor = await flyfun.add_user(), await flyfun.add_user()
+    airline = await sign_in(client, api, flyfun.ticket(absorbed))
+    await flyfun.merge(absorbed, survivor)
+    now = time.time()
+    for later in (0, CONFIRMED):
+        assert await refresh(now + later) == 0
+    assert await get(client, api, airline, airline["token"]) == 200
+    assert (await link_row(airline["airline_id"])).user_id == survivor
+    found = await sign_in(client, api, flyfun.ticket(survivor))
+    assert found["airline_id"] == airline["airline_id"]
+
+
+async def test_a_merge_is_followed_at_the_next_sign_in(client, api, flyfun):
+    """Before the hourly refresh: no second, empty airline."""
+    absorbed, survivor = await flyfun.add_user(), await flyfun.add_user()
+    airline = await sign_in(client, api, flyfun.ticket(absorbed))
+    await flyfun.merge(absorbed, survivor)
+    found = await sign_in(client, api, flyfun.ticket(survivor))
+    assert found["airline_id"] == airline["airline_id"]
+
+
+async def test_two_merged_accounts_with_an_airline_each_keep_both(client, api, flyfun):
+    absorbed, survivor = await flyfun.add_user(), await flyfun.add_user()
+    first = await sign_in(client, api, flyfun.ticket(absorbed))
+    second = await sign_in(client, api, flyfun.ticket(survivor))
+    await flyfun.merge(absorbed, survivor)
+    now = time.time()
+    for later in (0, CONFIRMED):
+        assert await refresh(now + later) == 0
+    for airline in (first, second):
+        assert await get(client, api, airline, airline["token"]) == 200
+
+
+async def test_one_refresh_at_a_time(client, api, flyfun, monkeypatch):
+    """The hourly loop and a sign-in's refresh never ask FlyFun together."""
+    await sign_in(client, api, flyfun.ticket(await flyfun.add_user()))
+    running, most = 0, 0
+
+    async def slow_flyfun(request):
+        nonlocal running, most
+        running += 1
+        most = max(most, running)
+        await asyncio.sleep(0.05)
+        running -= 1
+        return await flyfun.handler(request)
+
+    monkeypatch.setattr(flyfun_ticket, "transport", httpx.MockTransport(slow_flyfun))
+    await asyncio.gather(refresh(), refresh(), refresh())
+    assert most == 1 and len(flyfun.users_calls) == 3
+
+
+async def test_removing_a_key_pair_is_logged_without_its_name(client, api, flyfun, caplog):
+    user = await flyfun.add_user()
+    gone = await sign_in(client, api, flyfun.ticket(user))
     await client.get(
         f"{api}/airline/{gone['airline_identifier']}/keys", headers=bearer(gone["token"])
     )
     key_name = (await json_of(gone["airline_id"]))["key_name"]
-    await flyfun.delete_user(gone_user)
-
-    assert await cleanup() == 0  # first seen missing
-    assert await json_of(gone["airline_id"]) is not None
-    assert await cleanup(time.time() + airline_link.CONFIRM_AFTER) == 1
-    assert await json_of(gone["airline_id"]) is None
-    assert not (settings.KEYS_PATH / f"{key_name}.pem").exists()
-    assert await json_of(kept["airline_id"]) is not None
-
-
-async def test_cleanup_keeps_unapproved_users(client, api, flyfun, only_these_links):
-    user = await flyfun.add_user()
-    airline = await sign_in(client, api, flyfun.ticket(user))
-    await flyfun.set_user(user, approved=False)
-    assert await cleanup_twice() == 0
-    assert await json_of(airline["airline_id"]) is not None
-
-
-async def test_cleanup_deletes_nothing_if_users_look_empty(
-    client, api, flyfun, only_these_links, monkeypatch
-):
-    airline = await sign_in(client, api, flyfun.ticket(await flyfun.add_user()))
-
-    async def empty(ids):
-        return 0, set()
-
-    monkeypatch.setattr(flyfun_users, "existing_ids", empty)
-    assert await cleanup_twice() == 0
-    assert await json_of(airline["airline_id"]) is not None
-
-
-async def test_cleanup_deletes_nothing_if_users_too_slow(
-    client, api, flyfun, only_these_links, monkeypatch
-):
-    user = await flyfun.add_user()
-    airline = await sign_in(client, api, flyfun.ticket(user))
-    await flyfun.delete_user(user)  # would go, if the users could be read in time
-    monkeypatch.setattr(flyfun_users, "CLEANUP_TIMEOUT_S", 0)
-    assert await cleanup_twice() == 0
-    assert await json_of(airline["airline_id"]) is not None
-
-
-async def test_cleanup_deletes_nothing_if_users_unreadable(
-    client, api, flyfun, only_these_links, monkeypatch
-):
-    airline = await sign_in(client, api, flyfun.ticket(await flyfun.add_user()))
-    monkeypatch.setattr(settings, "FLYFUN_DB_NAME", "no_such_db")
-    await flyfun_users.dispose()
-    assert await cleanup_twice() == 0
-    assert await json_of(airline["airline_id"]) is not None
-
-
-async def test_cleanup_deletes_nothing_if_too_many_would_go(client, api, flyfun, only_these_links):
-    users = [await flyfun.add_user() for _ in range(5)]
-    airlines_ = [await sign_in(client, api, flyfun.ticket(user)) for user in users]
-    for user in users[:4]:
-        await flyfun.delete_user(user)
-    assert await cleanup_twice() == 0
-    for airline in airlines_:
-        assert await json_of(airline["airline_id"]) is not None
-
-
-async def test_cleanup_deletes_nothing_if_none_of_our_users_is_there(
-    client, api, flyfun, only_these_links
-):
-    users = [await flyfun.add_user() for _ in range(4)]
-    airlines_ = [await sign_in(client, api, flyfun.ticket(user)) for user in users]
-    await flyfun.add_user()  # the table isn't empty, but holds none of ours
-    for user in users:
-        await flyfun.delete_user(user)
-    assert await cleanup_twice() == 0
-    for airline in airlines_:
-        assert await json_of(airline["airline_id"]) is not None
-
-
-async def test_cleanup_forgets_a_user_who_comes_back(client, api, flyfun, only_these_links):
-    users = [await flyfun.add_user() for _ in range(4)]
-    airlines_ = [await sign_in(client, api, flyfun.ticket(user)) for user in users]
+    await flyfun.delete_user(user)
     now = time.time()
-    async with engine.begin() as conn:
-        await conn.execute(
-            text("UPDATE users SET id = CONCAT(id, 'x') WHERE id = :id"), {"id": users[0]}
-        )
-    assert await cleanup(now) == 0
-    async with engine.begin() as conn:
-        await conn.execute(
-            text("UPDATE users SET id = :id WHERE id = CONCAT(:id, 'x')"), {"id": users[0]}
-        )
-    assert await cleanup(now + 1) == 0
-    assert await cleanup(now + airline_link.CONFIRM_AFTER) == 0
-    assert await json_of(airlines_[0]["airline_id"]) is not None
+    await refresh(now)
+    assert await refresh(now + CONFIRMED) == 1
+    assert "Key pair of a deleted airline removed" in caplog.text
+    assert key_name not in caplog.text
+
+
+async def test_users_are_asked_500_at_a_time(flyfun):
+    handles = [f"{i:064x}" for i in range(501)]
+    states = await flyfun_users.user_states(handles)
+    assert [len(call) for call in flyfun.users_calls] == [500, 1]
+    assert set(states) == set(handles)
 
 
 # --- Logs --------------------------------------------------------------------------------
@@ -734,5 +880,8 @@ async def test_no_ticket_or_apple_id_in_the_logs(client, api, flyfun, caplog):
     await sign_in(client, api, tickets[2], expect=503)
     log = "\n".join(caplog.handler.format(record) for record in caplog.records)
     assert "redeem" in log  # the log was captured
-    for secret in (*tickets, sub, user):
+    flyfun.down = False
+    await refresh()
+    log += "\n".join(caplog.handler.format(record) for record in caplog.records)
+    for secret in (*tickets, sub, user, flyfun.handle(user)):
         assert secret not in log
