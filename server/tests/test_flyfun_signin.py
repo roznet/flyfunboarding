@@ -528,6 +528,14 @@ async def test_users_unreadable_is_503(client, api, flyfun, monkeypatch):
     assert await get(client, api, airline, airline["token"]) == 503
 
 
+async def test_users_too_slow_is_503(client, api, flyfun, monkeypatch):
+    airline = await sign_in(client, api, flyfun.ticket(await flyfun.add_user()))
+    assert await get(client, api, airline, airline["token"]) == 200
+    # 0: wait_for gives up before the query has run, as a hung query would after 3 s
+    monkeypatch.setattr(flyfun_users, "QUERY_TIMEOUT_S", 0)
+    assert await get(client, api, airline, airline["token"]) == 503
+
+
 async def test_users_not_configured(client, api, flyfun, monkeypatch):
     airline = await sign_in(client, api, flyfun.ticket(await flyfun.add_user()))
     monkeypatch.setattr(settings, "FLYFUN_DB_HOST", "")
@@ -644,6 +652,17 @@ async def test_cleanup_deletes_nothing_if_users_look_empty(
         return 0, set()
 
     monkeypatch.setattr(flyfun_users, "existing_ids", empty)
+    assert await cleanup_twice() == 0
+    assert await json_of(airline["airline_id"]) is not None
+
+
+async def test_cleanup_deletes_nothing_if_users_too_slow(
+    client, api, flyfun, only_these_links, monkeypatch
+):
+    user = await flyfun.add_user()
+    airline = await sign_in(client, api, flyfun.ticket(user))
+    await flyfun.delete_user(user)  # would go, if the users could be read in time
+    monkeypatch.setattr(flyfun_users, "CLEANUP_TIMEOUT_S", 0)
     assert await cleanup_twice() == 0
     assert await json_of(airline["airline_id"]) is not None
 
