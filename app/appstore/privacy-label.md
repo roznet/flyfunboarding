@@ -13,8 +13,14 @@ FlyFun Weather server counts too, not only the boarding server.
 |---|---|---|
 | Contact Info | Name | Passenger names on the boarding server; the FlyFun account's name (Google sign-in) on FlyFun |
 | Contact Info | Email Address | **New in 4.0.** The FlyFun account's email (email code or Google sign-in), kept by FlyFun. The boarding server never receives it |
-| Identifiers | User ID | The Sign in with Apple identifier (airlines from before 4.0) and the FlyFun user id kept with the airline |
+| Identifiers | User ID | The Sign in with Apple identifier (airlines from before 4.0), and the FlyFun user id and FlyFun's handle for it kept with the airline |
 | User Content | Other User Content | Airline name and settings, aircraft, flights, tickets |
+
+**Question for Brice: the contact identifier.** The app sends, with a passenger picked from
+Contacts, that contact's identifier on the device (an opaque code, no contact details).
+Recommended: count it under Other User Content (already ticked, so the label doesn't change)
+and keep Contacts unticked, since Apple's Contacts type is the address book. The other
+option, ticking Contacts, overstates what is sent.
 
 **Not collected**, so left unticked:
 - Contacts: the app sends the name and the opaque identifier of a contact the pilot picks,
