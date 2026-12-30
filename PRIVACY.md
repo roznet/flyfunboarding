@@ -15,13 +15,21 @@ nor the FlyFun login itself.
 
 To sign in to the boarding server, the app asks FlyFun for a ticket that is valid for 60
 seconds and can be used once, and sends only that ticket. The boarding server checks it with
-FlyFun, which answers with the FlyFun user id and how the account signs in (for example
-"apple"), and the boarding server keeps the user id with the airline. Every hour
-it asks FlyFun three things about that user: that the account still exists, that it is approved,
-and when it last logged out everywhere. Nothing else about the account.
+FlyFun, which answers with the FlyFun user id, how the account signs in (for example
+"apple") and a handle: a random code that FlyFun gives the boarding server for that user. The
+boarding server keeps the user id and the handle with the airline.
 
-Airlines created before 4.0 signed in with Sign in with Apple directly. Until they are
-connected to a FlyFun account they keep working that way.
+Every hour the boarding server sends FlyFun the handles of its users, and FlyFun answers, for
+each, whether the account is active, suspended or deleted (or that it doesn't know the
+handle), and when it last logged out
+everywhere. The server keeps the last answer and when it asked. Nothing else about the
+account, and the boarding server has no access to FlyFun's database. If FlyFun merges two
+accounts into one, the airline follows the account they became.
+
+Airlines created before 4.0 signed in with Sign in with Apple directly, and keep working that
+way. Connecting one to a FlyFun account takes a new Sign in with Apple on it, and so does
+disconnecting it: that removes the FlyFun user id and handle from the airline and ends its
+sign-in tokens, and the airline goes on with Sign in with Apple.
 
 ## What the server stores
 
@@ -30,7 +38,9 @@ For each airline (one per FlyFun account, or per Sign in with Apple account befo
 - **The airline**: the name the pilot gave it, and an identifier: for an airline created with
   Sign in with Apple, the one that Sign in with Apple gives the app; otherwise a random one.
   Apple gives no email address or name to the app for this, and we ask for none.
-- **The FlyFun user id** the airline belongs to, and when it was connected.
+- **The FlyFun account** the airline belongs to: its user id, FlyFun's handle for it, when it
+  was connected, and FlyFun's last answer about it (active, suspended or deleted, when it last
+  logged out everywhere, and when the server asked).
 - **Sign-in tokens**: a one-way hash of each device's access token, never the token itself.
 - **Aircraft**: registration and type.
 - **Flights**: departure and arrival airports, scheduled departure time, flight number, gate.
@@ -79,8 +89,10 @@ In the app:
   which FlyFun Weather and FlyFun Forms use too.
 - **The FlyFun account**: deleting it is a separate choice, in FlyFun Weather's settings
   (https://weather.flyfun.aero/settings.html). It deletes the account and its data on FlyFun (see FlyFun
-  Weather's privacy policy). An airline connected to a deleted FlyFun account normally stops working
-  within an hour, and the boarding server deletes it, with all its data, within two days.
+  Weather's privacy policy). An airline connected to a deleted FlyFun account normally stops
+  working within an hour. The boarding server deletes it, with all its data, once FlyFun has
+  said the account is deleted twice, at least 20 hours apart: normally within two days. A
+  suspended account's airline stops working too, and is kept.
 - **A single passenger**: the app cannot delete one passenger from the server yet; their name
   is removed when the airline is deleted.
 
