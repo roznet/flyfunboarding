@@ -41,6 +41,7 @@ struct FlightEditView: View {
     @State private var isPresentingConfirm : Bool = false
     @Environment(\.isEnabled) private var isEnabled;
     @Environment(FlyFunAccount.self) private var flyfun
+    @Environment(\.scenePhase) private var scenePhase
 
     /// Time zones of the two airports, from the offline lookup, for the departure field
     @State private var originZoneId : String? = nil
@@ -71,7 +72,7 @@ struct FlightEditView: View {
                     }
                     ForEach(self.flightModel.stillMissingAirports, id: \.self) { icao in
                         Text("\(icao) isn't in the app's list of airports. Pick the airport to use instead.")
-                            .standardInfo()
+                            .font(.footnote)
                             .foregroundStyle(.red)
                     }
                     AircraftField(aircraft: $flightModel.aircraft)
@@ -141,6 +142,15 @@ struct FlightEditView: View {
             self.flightModel.suggestNearestAirport(lookup: airportLookup)
             self.clipboardHasText = UIPasteboard.general.hasStrings
         }
+        // a plan copied in another app: hasStrings doesn't read the text, nor ask to paste
+        .onChange(of: scenePhase) {
+            if scenePhase == .active {
+                self.clipboardHasText = UIPasteboard.general.hasStrings
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in
+            self.clipboardHasText = UIPasteboard.general.hasStrings
+        }
         .task(id: "\(flightModel.origin)-\(flightModel.destination)") {
             self.originZoneId = await self.airportLookup.timeZone(icao: self.flightModel.origin)?.identifier
             self.destinationZoneId = await self.airportLookup.timeZone(icao: self.flightModel.destination)?.identifier
@@ -155,7 +165,7 @@ struct FlightEditView: View {
         .sheet(isPresented: $isPickingPreviousFlight) {
             NavigationStack {
                 FlightPicker(flight: Binding(get: { self.flightModel.flight },
-                                             set: { previous in self.apply(FlightDraft(repeating: previous)) })) {
+                                             set: { previous in self.repeatFlight(previous) })) {
                     self.isPickingPreviousFlight = false
                 }
             }
@@ -212,10 +222,22 @@ struct FlightEditView: View {
         self.apply(draft)
     }
 
-    /// The aircraft list is read for each import, so a registration matches the fleet as it is
+    /// Re-dated in the origin's zone: the one saved with the flight, else the offline lookup's
+    private func repeatFlight(_ previous : Flight) {
+        ErrorReporter.run {
+            var zone = previous.origin.timezone
+            if zone == nil {
+                zone = await self.airportLookup.timeZone(icao: previous.origin.icao)
+            }
+            self.apply(FlightDraft(repeating: previous, zone: zone))
+        }
+    }
+
+    /// The aircraft list is read for each import, so a registration matches the fleet as it is.
+    /// If it can't be read the import still lands; saving then registers the aircraft.
     private func apply(_ draft : FlightDraft) {
         ErrorReporter.run {
-            let fleet = try await self.remote.retrieveAircraftList()
+            let fleet = (try? await self.remote.retrieveAircraftList()) ?? []
             self.flightModel.apply(draft, fleet: fleet)
             await self.flightModel.checkAirports(lookup: self.airportLookup)
         }
