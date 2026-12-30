@@ -31,6 +31,16 @@
         }
       }
     },
+    "Add %lld": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter %lld"
+          }
+        }
+      }
+    },
     "Aircraft": {
       "localizations": {
         "fr": {
@@ -57,6 +67,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nom de la compagnie"
+          }
+        }
+      }
+    },
+    "Already there, skipped": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déjà là, ignorés"
           }
         }
       }
@@ -97,6 +117,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couleur de la carte d'embarquement"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler"
           }
         }
       }
@@ -351,6 +381,16 @@
         }
       }
     },
+    "Everyone in the file is already a passenger.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout le monde dans le fichier est déjà passager."
+          }
+        }
+      }
+    },
     "Flight Number": {
       "localizations": {
         "fr": {
@@ -437,6 +477,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "OACI"
+          }
+        }
+      }
+    },
+    "Import": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importer"
+          }
+        }
+      }
+    },
+    "Import Failed": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Échec de l'import"
+          }
+        }
+      }
+    },
+    "Import Passengers": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importer des passagers"
           }
         }
       }
@@ -831,6 +901,36 @@
         }
       }
     },
+    "The file has no %@ column.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier n'a pas de colonne %@."
+          }
+        }
+      }
+    },
+    "The file is empty.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier est vide."
+          }
+        }
+      }
+    },
+    "The file isn't a text CSV file.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier n'est pas un fichier CSV texte."
+          }
+        }
+      }
+    },
     "The request couldn't be prepared.": {
       "localizations": {
         "fr": {
@@ -887,6 +987,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Billets"
+          }
+        }
+      }
+    },
+    "To add": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À ajouter"
           }
         }
       }
