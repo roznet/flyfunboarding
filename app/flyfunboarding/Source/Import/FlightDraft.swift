@@ -10,7 +10,7 @@ import RZFlight
 
 /// What every way of starting a new flight produces (issue #24), as flyfun-forms'
 /// `FlightDraft` (designs/flight-import.md): FlyFun Weather, a flight plan on the clipboard,
-/// a previous flight. `FlightViewModel.apply(_:aircraft:)` is the only place that writes it
+/// a previous flight. `FlightViewModel.apply(_:fleet:)` is the only place that writes it
 /// into the form, so a new source never touches the form.
 ///
 /// Only what a boarding pass needs: the two airports, the departure and the aircraft. No
@@ -71,26 +71,41 @@ extension FlightDraft {
 
 extension FlightDraft {
     /// An ICAO flight plan, `(FPL-...)`, read with RZFlight's parser. nil when the text holds
-    /// none. The parser composes field 13 and `DOF/` into the departure; with only a `DOF/`
-    /// the day is kept at the time already in the form, which the user corrects.
-    init?(flightPlan text : String, keepingTimeOf current : Date) {
+    /// none. The parser composes field 13 and `DOF/` into the departure. Without `DOF/` (today
+    /// implied) the field 13 time is the next one from `now`, in UTC. With only a `DOF/` the day
+    /// is kept at the time already in the form, which the user corrects.
+    init?(flightPlan text : String, keepingTimeOf current : Date, now : Date = Date()) {
         guard let plan = ICAOFlightPlanParser.parse(text) else { return nil }
-        self.init(plan, keepingTimeOf: current)
+        self.init(plan, keepingTimeOf: current, now: now)
     }
 
-    init(_ plan : ICAOFlightPlan, keepingTimeOf current : Date) {
+    init(_ plan : ICAOFlightPlan, keepingTimeOf current : Date, now : Date = Date()) {
         self.origin = Self.icao(plan.route.departure)
         self.destination = Self.icao(plan.route.destination)
         if let departure = plan.route.departureTime {
             self.departure = departure
         } else if let day = plan.dateOfFlight {
             self.departure = Self.date(day, atTimeOf: current)
+        } else if let time = plan.departureTimeUTC {
+            self.departure = Self.nextUTC(hour: time.hour, minute: time.minute, now: now)
         } else {
             self.departure = nil
         }
-        self.registration = Self.nonEmpty(plan.aircraftRegistration)
+        // field 7 can be a callsign: REG/ in field 18 is the registration when there is one
+        self.registration = Self.nonEmpty(plan.otherInfo["REG"]) ?? Self.nonEmpty(plan.aircraftRegistration)
         self.aircraftType = Self.nonEmpty(plan.aircraftType) ?? Self.nonEmpty(plan.route.aircraftType)
         self.provenance = .clipboard
+    }
+
+    /// The next `hour:minute` UTC from `now`: today if still ahead, else tomorrow
+    static func nextUTC(hour : Int, minute : Int, now : Date) -> Date? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        var components = calendar.dateComponents([.year, .month, .day], from: now)
+        components.hour = hour
+        components.minute = minute
+        guard let today = calendar.date(from: components) else { return nil }
+        return FlightRedate.nextDeparture(after: today, now: now, zone: .gmt)
     }
 
     /// The UTC day of `day` at the UTC time of day of `time`
@@ -132,6 +147,8 @@ extension FlightDraft {
         if AircraftMatch.normalized(registration).isEmpty {
             return nil
         }
-        return Aircraft(registration: registration.uppercased(), type: self.aircraftType ?? "")
+        // saved as written, upper case, without spaces ("g abcd" -> "GABCD", dashes kept)
+        let cleaned = String(registration.uppercased().filter { !$0.isWhitespace })
+        return Aircraft(registration: cleaned, type: self.aircraftType ?? "")
     }
 }
