@@ -81,7 +81,7 @@ struct StandardEditButtons: View {
 struct StandardEditButtons_Previews: PreviewProvider {
     static var previews: some View {
         VStack {
-            StandardEditButtons(mode: .create, submit: "Create", delete: "Delete", submitAction: {}, deleteAction: {})
+            StandardEditButtons(mode: .create, submit: "Create", delete: String(localized: "Delete"), submitAction: {}, deleteAction: {})
             StandardEditButtons(mode: .edit, submit: "Amend", delete: "Cancel", submitAction: {}, deleteAction: {})
         }
     }

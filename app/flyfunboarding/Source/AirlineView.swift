@@ -45,12 +45,12 @@ struct AirlineView: View {
                 PassengerListView()
                     .tabItem {
                         Image(systemName: "person")
-                        Text(NSLocalizedString("Passengers", comment: "tabItem"))
+                        Text(String(localized: "Passengers"))
                     }
                 AircraftListView()
                     .tabItem {
                         Image(systemName: "airplane")
-                        Text(NSLocalizedString("Aircraft", comment: "tabItem"))
+                        Text(String(localized: "Aircraft"))
                     }
                 ScanTicketView()
                     .tabItem {
@@ -60,12 +60,12 @@ struct AirlineView: View {
                 FlightListView()
                     .tabItem {
                         Image(systemName: "network")
-                        Text(NSLocalizedString("Flights", comment: "tabItem"))
+                        Text(String(localized: "Flights"))
                     }
                 TicketListView()
                     .tabItem {
                         Image(systemName: "wallet.pass")
-                        Text(NSLocalizedString("Tickets", comment: "tabItem"))
+                        Text(String(localized: "Tickets"))
                     }
             }
         }

@@ -66,7 +66,7 @@ struct TicketEditView: View {
                 }
                 StandardEditButtons(mode: ticketModel.mode,
                                     submit: ticketModel.submitText,
-                                    delete: "Delete", submitAction: issue, deleteAction: delete)
+                                    delete: String(localized: "Delete"), submitAction: issue, deleteAction: delete)
                 Divider()
                 FlightEditView(flight: ticketModel.flight,
                                mode: .edit

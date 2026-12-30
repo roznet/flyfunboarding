@@ -94,7 +94,7 @@ struct FlightEditView: View {
             if isEnabled {
                 StandardEditButtons(mode: self.flightModel.mode,
                                     submit: self.flightModel.submitText,
-                                    delete: "Delete",
+                                    delete: String(localized: "Delete"),
                                     submitAction: scheduleOrAmend,
                                     deleteAction: delete)
                 if self.ticketListViewModel.tickets.count > 0 {

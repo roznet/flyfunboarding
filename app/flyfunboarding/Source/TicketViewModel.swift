@@ -39,9 +39,9 @@ class TicketViewModel : ObservableObject {
     var submitText : String {
         switch mode {
         case .create:
-            return "Issue"
+            return String(localized: "Issue")
         case .edit:
-            return "Update"
+            return String(localized: "Update")
         }
     }
     var ticket : Ticket {

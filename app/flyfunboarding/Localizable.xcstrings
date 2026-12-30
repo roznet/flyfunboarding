@@ -41,6 +41,16 @@
         }
       }
     },
+    "Amend": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifier"
+          }
+        }
+      }
+    },
     "Are you sure?": {
       "localizations": {
         "fr": {
@@ -131,12 +141,32 @@
         }
       }
     },
+    "Create": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créer"
+          }
+        }
+      }
+    },
     "Custom Label": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Libellé personnalisé"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer"
           }
         }
       }
@@ -161,12 +191,32 @@
         }
       }
     },
+    "Departure": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Départ"
+          }
+        }
+      }
+    },
     "Departure Date": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
             "value": "Date de départ"
+          }
+        }
+      }
+    },
+    "Destination": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination"
           }
         }
       }
@@ -257,6 +307,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Billet non valable"
+          }
+        }
+      }
+    },
+    "Issue": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Émettre"
           }
         }
       }
@@ -377,6 +437,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Scannez un billet"
+          }
+        }
+      }
+    },
+    "Schedule": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Programmer"
           }
         }
       }
@@ -547,6 +617,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Type"
+          }
+        }
+      }
+    },
+    "Update": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettre à jour"
           }
         }
       }

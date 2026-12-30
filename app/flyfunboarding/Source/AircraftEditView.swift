@@ -50,7 +50,7 @@ struct AircraftEditView: View {
     var body: some View {
         VStack(alignment: .leading) {
             HStack {
-                Text(NSLocalizedString("Registration", comment: "Aircraft"))
+                Text(String(localized: "Registration"))
                     .standardFieldLabel()
                 TextField("Registration", text: $aircraftModel.registration)
                     .standardStyle()
@@ -58,7 +58,7 @@ struct AircraftEditView: View {
             }
             .padding([.trailing,.leading])
             HStack {
-                Text(NSLocalizedString("Type", comment: "Aircraft"))
+                Text(String(localized: "Type"))
                     .standardFieldLabel()
                 TextField("Type", text: $aircraftModel.type)
                     .standardStyle()
@@ -69,7 +69,7 @@ struct AircraftEditView: View {
             if !self.editIsDisabled {
                 StandardEditButtons(mode: self.aircraftModel.mode,
                                     submit: self.aircraftModel.submitText,
-                                    delete: "Delete",
+                                    delete: String(localized: "Delete"),
                                     deleteMessage: self.flightListViewModel.flights.isEmpty ? nil : String(localized: "This also deletes the flights of this aircraft and their tickets."),
                                     submitAction: save,
                                     deleteAction: cancel)
