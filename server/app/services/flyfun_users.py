@@ -103,7 +103,6 @@ async def user_state(user_id: str) -> UserState | None:
     try:
         row = await asyncio.wait_for(query(), QUERY_TIMEOUT_S)
     except Exception as e:  # a timeout too: TimeoutError
-
         logger.error("FlyFun users unreadable: %s", type(e).__name__)
         raise FlyFunUsersUnavailable() from e
     if row is None:
@@ -127,7 +126,6 @@ async def existing_ids(user_ids: list[str]) -> tuple[int, set[str]]:
     try:
         total, found = await asyncio.wait_for(query(), CLEANUP_TIMEOUT_S)
     except Exception as e:  # a timeout too: TimeoutError
-
         logger.error("FlyFun users unreadable: %s", type(e).__name__)
         raise FlyFunUsersUnavailable() from e
     return int(total or 0), found
