@@ -95,8 +95,9 @@ or empty.
 - **Time zones are set when a flight is sent**: `FlightEditView` calls
   `withTimeZones(flight)` before `scheduleFlight`/`amendFlight`. Changing an airport's code
   only forgets its old time zone (`Flight.ICAO.icao` `didSet`), so a flight never goes out with
-  the time zone of the airport it had before. An airport the lookup doesn't know keeps the time
-  zone it had (none for a new one), as before.
+  the time zone of the airport it had before. An airport the lookup doesn't know keeps the zone
+  it has: none if its code was changed (as before). A save in the first seconds after launch
+  waits for the files to load. Nothing shows an unsaved flight's local times.
 - Nothing else opens `airports.db` or the shape file: no `FlyFunBoardingApp.db`, `worker`
   queue, `Airport.find` or `TimeZone.find` any more.
 

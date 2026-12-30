@@ -39,7 +39,8 @@ import RZExternalUniversal
 actor AirportLookup {
     static let shared = AirportLookup(bundle: .main)
 
-    private struct Loaded {
+    /// Not Sendable (FMDB, RZShapeFile) but only the actor uses it once loaded
+    private struct Loaded : @unchecked Sendable {
         let db : FMDatabase?
         let known : KnownAirports?
         let timeZones : RZShapeFile?
@@ -63,7 +64,12 @@ actor AirportLookup {
             if let shapePath = shapePath {
                 timeZones = RZShapeFile(base: (shapePath as NSString).deletingPathExtension)
             }
-            Logger.app.info("Airports loaded: database \(db != nil), time zones \(timeZones != nil)")
+            if db == nil || timeZones == nil {
+                // a build without python/airports.db or python/timezones: nothing is found
+                Logger.app.error("Airports missing: database \(db != nil), time zones \(timeZones != nil)")
+            }else{
+                Logger.app.info("Airports loaded")
+            }
             return Loaded(db: db, known: known, timeZones: timeZones)
         }
     }
@@ -99,7 +105,9 @@ actor AirportLookup {
     }
 
     /// The flight with the time zone of its origin and destination, as the server wants
-    /// them for the boarding pass. An airport without one keeps what it had.
+    /// them for the boarding pass. Waits for the files to be loaded, a few seconds at most
+    /// after launch. An airport the lookup doesn't know keeps the zone it has: none if its
+    /// code was changed.
     func withTimeZones(_ flight : Flight) async -> Flight {
         var rv = flight
         if let origin = await self.timeZone(icao: flight.origin.icao) {
