@@ -9,6 +9,7 @@ The MySQL user behind FLYFUN_DB_* may read three columns and nothing else:
 so every query here names only those columns. Never the shared database user.
 """
 
+import asyncio
 import logging
 import math
 import os
@@ -33,6 +34,12 @@ users = Table(
 )
 
 _engine: AsyncEngine | None = None
+
+# Every request on a linked airline waits for user_state: past this, 503 rather than hang.
+# The connect has its own 5 s (engine()); this bounds the query once connected.
+QUERY_TIMEOUT_S = 3.0
+# existing_ids runs in the daily cleanup only, over every linked user in chunks
+CLEANUP_TIMEOUT_S = 30.0
 
 
 class FlyFunUsersUnavailable(Exception):
@@ -82,16 +89,21 @@ def _epoch_second(value: datetime | None) -> int | None:
 
 async def user_state(user_id: str) -> UserState | None:
     """The user's state, or None if FlyFun has no such user."""
-    try:
+
+    async def query():
         async with engine().connect() as conn:
-            row = (
+            return (
                 await conn.execute(
                     select(users.c.approved, users.c.tokens_valid_after).where(
                         users.c.id == user_id
                     )
                 )
             ).first()
-    except Exception as e:
+
+    try:
+        row = await asyncio.wait_for(query(), QUERY_TIMEOUT_S)
+    except Exception as e:  # a timeout too: TimeoutError
+
         logger.error("FlyFun users unreadable: %s", type(e).__name__)
         raise FlyFunUsersUnavailable() from e
     if row is None:
@@ -101,7 +113,8 @@ async def user_state(user_id: str) -> UserState | None:
 
 async def existing_ids(user_ids: list[str]) -> tuple[int, set[str]]:
     """(how many users FlyFun has, which of user_ids exist). Raises if unreadable."""
-    try:
+
+    async def query():
         async with engine().connect() as conn:
             total = await conn.scalar(select(func.count(users.c.id)))
             found: set[str] = set()
@@ -109,7 +122,12 @@ async def existing_ids(user_ids: list[str]) -> tuple[int, set[str]]:
                 chunk = user_ids[start : start + 500]
                 rows = await conn.execute(select(users.c.id).where(users.c.id.in_(chunk)))
                 found.update(row.id for row in rows)
-    except Exception as e:
+            return total, found
+
+    try:
+        total, found = await asyncio.wait_for(query(), CLEANUP_TIMEOUT_S)
+    except Exception as e:  # a timeout too: TimeoutError
+
         logger.error("FlyFun users unreadable: %s", type(e).__name__)
         raise FlyFunUsersUnavailable() from e
     return int(total or 0), found
