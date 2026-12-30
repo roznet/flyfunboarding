@@ -30,8 +30,8 @@ import OSLog
 
 
 struct MainView: View {
-    @StateObject private var accountModel : AccountModel = AccountModel()
-    @ObservedObject private var errors = ErrorReporter.shared
+    @Environment(AccountModel.self) private var account
+    @Environment(ErrorReporter.self) private var errors
     
     var body: some View {
         content.reportsErrors(errors)
@@ -39,11 +39,12 @@ struct MainView: View {
     
     @ViewBuilder
     private var content: some View {
-        if accountModel.signedIn == .signedIn {
-            AirlineView().environmentObject(accountModel)
-        }else if accountModel.signedIn == .notSignedIn{
-            InitialSigninView().environmentObject(accountModel)
-        }else if accountModel.signedIn == .unknown{
+        switch account.status {
+        case .signedIn:
+            AirlineView()
+        case .notSignedIn:
+            InitialSigninView()
+        case .unknown:
             VStack {
                 Spacer()
                 Text("Checking account status")
@@ -57,6 +58,6 @@ struct MainView: View {
 struct ContentView_Previews: PreviewProvider {
     
     static var previews: some View {
-        MainView()
+        MainView().previewEnvironment()
     }
 }

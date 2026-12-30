@@ -28,13 +28,14 @@
 import Foundation
 import SwiftUI
 
-class TicketViewModel : ObservableObject {
+@Observable
+final class TicketViewModel {
     typealias Mode = StandardEditButtons.Mode
     
-    @Published var flight : Flight
-    @Published var passenger : Passenger
-    @Published var seatNumber : String
-    @Published var customLabelValue : String
+    var flight : Flight
+    var passenger : Passenger
+    var seatNumber : String
+    var customLabelValue : String
     var mode : Mode
     var submitText : String {
         switch mode {
@@ -57,6 +58,9 @@ class TicketViewModel : ObservableObject {
         }
     }
     private var originalTicket : Ticket
+    
+    /// The airline's settings as last received: they say whether tickets have a custom label
+    var airlineSettings : Airline.Settings? { Settings.shared.currentAirlineSettings }
     
     var isIssued : Bool { return self.originalTicket.ticket_identifier != nil }
   

@@ -36,6 +36,8 @@ struct ScanTicketView: View {
         case valid
         case invalid
     }
+    @Environment(\.remoteService) private var remote
+    @Environment(ErrorReporter.self) private var errors
     @State private var scannedString : String? = nil
     @State  var status : Status = .scanning
     @State var ticket : Ticket = Ticket.defaultTicket
@@ -60,7 +62,7 @@ struct ScanTicketView: View {
                 self.status = .checking
                 Task { @MainActor in
                     do {
-                        let ticket = try await RemoteService.shared.verifyTicket(signature: signature)
+                        let ticket = try await self.remote.verifyTicket(signature: signature)
                         self.status = .valid
                         self.ticket = ticket
                         if self.ticket.validToday {
@@ -78,7 +80,7 @@ struct ScanTicketView: View {
                         // good ticket invalid, and don't ask again for the same code
                         self.status = .scanning
                         self.uncheckedString = string
-                        ErrorReporter.shared.report(error)
+                        self.errors.report(error)
                     }
                 }
             }else{
@@ -161,5 +163,6 @@ struct ScanTicketView_Previews: PreviewProvider {
             ScanTicketView(status: .valid, ticket: tickets[0], validColor: .green, validText: "Welcome on Board")
                 .previewDisplayName("Valid today")
         }
+        .previewEnvironment()
     }
 }

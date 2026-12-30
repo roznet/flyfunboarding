@@ -32,7 +32,8 @@ import OSLog
 import RZFlight
 
 
-class MatchedAirport : ObservableObject {
+@Observable
+final class MatchedAirport {
     class LocationRequest : NSObject, CLLocationManagerDelegate {
         var locationManager : CLLocationManager = CLLocationManager()
         var cb : (CLLocationCoordinate2D) -> Void = { _ in }
@@ -55,38 +56,50 @@ class MatchedAirport : ObservableObject {
         }
     }
     
-    @Published var suggestions : [Airport] = []
+    var suggestions : [Airport] = []
     
+    /// Where the user is, or was last seen: suggestions are the nearest first
     var coord : CLLocationCoordinate2D
-    private var locationRequest : LocationRequest = LocationRequest()
+    @ObservationIgnored private let lookup : AirportLookup
+    @ObservationIgnored private var locationRequest : LocationRequest? = nil
+    /// The search whose answer is shown: an answer to an older one is dropped
+    @ObservationIgnored private var lastSearch : Int = 0
     
-    init(cb: @escaping (String) -> Void = { _ in }) {
+    /// Cheap, as SwiftUI may create it on each update of a view: `start` asks for the location
+    init(lookup : AirportLookup) {
+        self.lookup = lookup
         self.coord = CLLocationCoordinate2D(latitude: Settings.shared.lastLatitude,
                                             longitude: Settings.shared.lastLongitude)
-        self.locationRequest.start() {
-            c  in
-            self.coord = c
-            Settings.shared.lastLatitude = c.latitude
-            Settings.shared.lastLongitude = c.longitude
-            Task { @MainActor in
-                if let found = await AirportLookup.shared.nearest(to: c) {
-                    cb(found.icao)
-                }
-            }
-            
-        }
     }
     
-    /// The search whose answer is shown: an answer to an older one is dropped
-    private var lastSearch : Int = 0
+    /// Asks for the user's location once; `nearest` gets the code of the airport nearest to it
+    @MainActor
+    func start(nearest : @escaping @MainActor (String) -> Void = { _ in }) {
+        guard self.locationRequest == nil else { return }
+        let request = LocationRequest()
+        self.locationRequest = request
+        let lookup = self.lookup
+        request.start() {
+            c in
+            Task { @MainActor in
+                self.coord = c
+                Settings.shared.lastLatitude = c.latitude
+                Settings.shared.lastLongitude = c.longitude
+                if let found = await lookup.nearest(to: c) {
+                    nearest(found.icao)
+                }
+            }
+        }
+    }
     
     @MainActor
     func autocomplete(_ text : String) {
         self.lastSearch += 1
         let search = self.lastSearch
         let coord = self.coord
+        let lookup = self.lookup
         Task { @MainActor in
-            let found = await AirportLookup.shared.matching(text, near: coord)
+            let found = await lookup.matching(text, near: coord)
             if search == self.lastSearch {
                 self.suggestions = found
             }

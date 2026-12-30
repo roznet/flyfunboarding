@@ -30,8 +30,9 @@ import OSLog
 
 
 
-class AircraftListViewModel : ObservableObject {
-    @Published var aircrafts : [Aircraft] = []
+@Observable
+final class AircraftListViewModel {
+    var aircrafts : [Aircraft] = []
     var syncWithRemote : Bool = true
     
     static var empty = AircraftListViewModel(aircrafts: [], syncWithRemote: false)
@@ -39,20 +40,12 @@ class AircraftListViewModel : ObservableObject {
     init(aircrafts : [Aircraft], syncWithRemote: Bool = true) {
         self.syncWithRemote = syncWithRemote
         self.aircrafts = aircrafts
-        NotificationCenter.default.addObserver(forName: .aircraftModified, object: nil, queue: nil){
-            _ in
-            self.retrieveAircraft()
-        }
     }
     
-    deinit {
-        NotificationCenter.default.removeObserver(self)
-    }
-    
-    func retrieveAircraft() {
+    func retrieveAircraft(remote : RemoteService) {
         if syncWithRemote {
             ErrorReporter.run {
-                let aircrafts = try await RemoteService.shared.retrieveAircraftList()
+                let aircrafts = try await remote.retrieveAircraftList()
                 self.aircrafts = aircrafts.sorted(by: { $0.moreRecent(than: $1) })
             }
         }

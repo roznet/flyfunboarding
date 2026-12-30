@@ -27,19 +27,18 @@
 
 import SwiftUI
 import OSLog
-extension Notification.Name {
-    static let ticketModified = Notification.Name("ticketModified")
-}
 struct TicketEditView: View {
     typealias Mode = StandardEditButtons.Mode
 
-    @StateObject var ticketModel : TicketViewModel
+    @Environment(\.remoteService) private var remote
+    @Environment(DataChanges.self) private var changes
+    @State var ticketModel : TicketViewModel
     @Environment(\.dismiss) var dismiss
     
     var ticket : Ticket { return self.ticketModel.ticket }
     
     init(ticket : Ticket, mode : Mode) {
-        _ticketModel = StateObject(wrappedValue: TicketViewModel(ticket: ticket, mode: mode))
+        _ticketModel = State(initialValue: TicketViewModel(ticket: ticket, mode: mode))
     }
     
     var body: some View {
@@ -55,7 +54,7 @@ struct TicketEditView: View {
                         .withClearButton()
                 }
                 .padding(.horizontal)
-                if let settings = Settings.shared.currentAirlineSettings, settings.customLabelEnabled {
+                if let settings = ticketModel.airlineSettings, settings.customLabelEnabled {
                     HStack(alignment: .firstTextBaseline) {
                         Text(settings.customLabel).standardFieldLabel()
                         TextField(settings.customLabel, text: $ticketModel.customLabelValue)
@@ -117,19 +116,19 @@ struct TicketEditView: View {
     func issue() {
         let ticket = self.ticketModel.ticket
         ErrorReporter.run {
-            let t = try await RemoteService.shared.issueTicket(ticket: ticket)
+            let t = try await self.remote.issueTicket(ticket: ticket)
             Logger.ui.info( "issued \(t)")
             self.ticketModel.ticket = t
             self.ticketModel.mode = .edit
-            NotificationCenter.default.post(name: .ticketModified, object: nil)
+            self.changes.ticketsChanged()
         }
     }
     func delete() {
         Logger.ui.info( "Delete Ticket")
         let ticket = self.ticket
         ErrorReporter.run {
-            try await RemoteService.shared.deleteTicket(ticket: ticket)
-            NotificationCenter.default.post(name: .ticketModified, object: nil)
+            try await self.remote.deleteTicket(ticket: ticket)
+            self.changes.ticketsChanged()
             self.dismiss()
         }
     }
@@ -139,6 +138,6 @@ struct TicketEditView: View {
 struct TicketEditView_Previews: PreviewProvider {
     static var previews: some View {
         let tickets = Samples.tickets
-        TicketEditView(ticket: tickets.first!, mode: .create)
+        TicketEditView(ticket: tickets.first!, mode: .create).previewEnvironment()
     }
 }

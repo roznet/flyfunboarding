@@ -29,7 +29,9 @@ import OSLog
 
 
 struct AircraftListView: View {
-    @StateObject  var aircraftListViewModel = AircraftListViewModel(aircrafts: [])
+    @Environment(\.remoteService) private var remote
+    @Environment(DataChanges.self) private var changes
+    @State var aircraftListViewModel = AircraftListViewModel(aircrafts: [])
     @State private var navPath = NavigationPath()
     
     var body: some View {
@@ -60,7 +62,10 @@ struct AircraftListView: View {
         }
         .padding(.top)
         .onAppear {
-            aircraftListViewModel.retrieveAircraft()
+            aircraftListViewModel.retrieveAircraft(remote: remote)
+        }
+        .onChange(of: changes.aircraft) {
+            aircraftListViewModel.retrieveAircraft(remote: remote)
         }
     }
     func add() {
@@ -82,7 +87,7 @@ struct AircraftListView_Previews: PreviewProvider {
         return AircraftListViewModel(aircrafts: Samples.aircrafts, syncWithRemote: false)
     }
     static var previews: some View {
-        AircraftListView(aircraftListViewModel: self.viewModel)
+        AircraftListView(aircraftListViewModel: self.viewModel).previewEnvironment()
     }
 }
 

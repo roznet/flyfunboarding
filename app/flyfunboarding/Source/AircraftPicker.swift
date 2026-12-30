@@ -28,14 +28,12 @@
 import SwiftUI
 import OSLog
 
-extension Notification.Name {
-    static let aircraftWasPicked = Notification.Name("aircraftWasPicked")
-}
-
 struct AircraftPicker: View {
-    @StateObject private var matchedAircrafts = MatchedAircraft()
-    @Binding var aircraft : Aircraft
-    @State var search : String = ""
+    @Environment(\.remoteService) private var remote
+    @State private var matchedAircrafts = MatchedAircraft()
+    @State var search : String
+    /// Called with the aircraft the user taps
+    var onPick : (Aircraft) -> Void
     @Environment(\.dismiss) var dismiss
 
     var body: some View {
@@ -54,15 +52,13 @@ struct AircraftPicker: View {
                     AircraftRowView(aircraft: suggestion)
                 }
                 .onTapGesture {
-                    self.aircraft = suggestion
-                    NotificationCenter.default.post(name: .aircraftWasPicked, object: nil)
+                    self.onPick(suggestion)
                     self.dismiss()
                 }
             }
         }
         .onAppear() {
-            self.search = self.aircraft.registration
-            self.matchedAircrafts.retrieveAircrafts()
+            self.matchedAircrafts.retrieveAircrafts(remote: remote)
         }
     }
 }

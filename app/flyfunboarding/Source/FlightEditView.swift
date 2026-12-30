@@ -28,13 +28,12 @@
 import SwiftUI
 import OSLog
 
-extension Notification.Name {
-    static let flightModified = Notification.Name("flightModified")
-}
-
 struct FlightEditView: View {
-    @StateObject var flightModel : FlightViewModel
-    @StateObject var ticketListViewModel : TicketListViewModel
+    @Environment(\.remoteService) private var remote
+    @Environment(DataChanges.self) private var changes
+    @Environment(\.airportLookup) private var airportLookup
+    @State var flightModel : FlightViewModel
+    @State var ticketListViewModel : TicketListViewModel
     @Environment(\.dismiss) var dismiss
     @State private var isPresentingConfirm : Bool = false
     @Environment(\.isEnabled) private var isEnabled;
@@ -44,8 +43,8 @@ struct FlightEditView: View {
          tickets: [Ticket] = [],
          syncWithRemote: Bool = true,
          editIsDisabled: Bool = false){
-        _flightModel = StateObject(wrappedValue: FlightViewModel(flight: flight, mode: mode))
-        _ticketListViewModel = StateObject(wrappedValue: TicketListViewModel(tickets: tickets, flight: flight, syncWithRemote: syncWithRemote))
+        _flightModel = State(initialValue: FlightViewModel(flight: flight, mode: mode))
+        _ticketListViewModel = State(initialValue: TicketListViewModel(tickets: tickets, flight: flight, syncWithRemote: syncWithRemote))
     }
     var body: some View {
         VStack {
@@ -113,7 +112,11 @@ struct FlightEditView: View {
         }
         
         .onAppear() {
-            self.ticketListViewModel.retrieveTickets()
+            self.ticketListViewModel.retrieveTickets(remote: remote)
+            self.flightModel.suggestNearestAirport(lookup: airportLookup)
+        }
+        .onChange(of: changes.tickets) {
+            self.ticketListViewModel.retrieveTickets(remote: remote)
         }
     }
     @MainActor
@@ -122,25 +125,24 @@ struct FlightEditView: View {
         Logger.ui.info( mode == .edit ? "Amended \(f)" : "Scheduled \(f)")
         self.flightModel.flight = f
         self.flightModel.mode = .edit
-        NotificationCenter.default.post(name: .flightModified, object: nil)
+        self.changes.flightsChanged()
     }
     func swapAirports() {
         let save = self.flightModel.origin
         self.flightModel.origin = self.flightModel.destination
         self.flightModel.destination = save
-        NotificationCenter.default.post(name: .airportSourceChanged, object: nil)
     }
     func scheduleOrAmend() {
         let newFlight = self.flightModel.flight
         let mode = self.flightModel.mode
         ErrorReporter.run {
             // the time zones are what the boarding pass shows the times in
-            let newFlight = await AirportLookup.shared.withTimeZones(newFlight)
+            let newFlight = await self.airportLookup.withTimeZones(newFlight)
             switch mode {
             case .edit:
-                self.remoteCompletion(flight: try await RemoteService.shared.amendFlight(flight: newFlight), mode: .edit)
+                self.remoteCompletion(flight: try await self.remote.amendFlight(flight: newFlight), mode: .edit)
             case .create:
-                self.remoteCompletion(flight: try await RemoteService.shared.scheduleFlight(flight: newFlight.asNewFlight), mode: .create)
+                self.remoteCompletion(flight: try await self.remote.scheduleFlight(flight: newFlight.asNewFlight), mode: .create)
             }
         }
     }
@@ -149,8 +151,10 @@ struct FlightEditView: View {
         Logger.ui.info("Delete flight")
         let flight = self.flightModel.flight
         ErrorReporter.run {
-            try await RemoteService.shared.deleteFlight(flight: flight)
-            NotificationCenter.default.post(name: .flightModified, object: nil)
+            try await self.remote.deleteFlight(flight: flight)
+            // the server deletes the flight's tickets too
+            self.changes.flightsChanged()
+            self.changes.ticketsChanged()
             self.dismiss()
         }
     }
@@ -165,5 +169,6 @@ struct FlightEditView_Previews: PreviewProvider {
             
             FlightEditView(flight: flights[0], mode: .create, tickets: [], syncWithRemote: false)
         }
+        .previewEnvironment()
     }
 }

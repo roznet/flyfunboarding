@@ -29,11 +29,12 @@ import Foundation
 import SwiftUI
 import OSLog
 
-class TicketListViewModel : ObservableObject {
-    @Published var tickets : [Ticket] = []
+@Observable
+final class TicketListViewModel {
+    var tickets : [Ticket] = []
     
-    @Published var flight : Flight = Flight.defaultFlight
-    @Published var passenger : Passenger = Passenger.defaultPassenger
+    var flight : Flight = Flight.defaultFlight
+    var passenger : Passenger = Passenger.defaultPassenger
     var syncWithRemote : Bool = true
   
     private var filterPassenger : Passenger? = nil
@@ -44,21 +45,14 @@ class TicketListViewModel : ObservableObject {
         self.syncWithRemote = syncWithRemote
         self.filterFlight = flight
         self.filterPassenger = passenger
-        NotificationCenter.default.addObserver(forName: .ticketModified, object: nil, queue: nil) {
-            _ in
-            self.retrieveTickets()
-        }
-    }
-    deinit {
-        NotificationCenter.default.removeObserver(self)
     }
     
-    func retrieveTickets() {
+    func retrieveTickets(remote : RemoteService) {
         if self.syncWithRemote {
             let flight = self.filterFlight
             let passenger = self.filterPassenger
             ErrorReporter.run {
-                let tickets = try await RemoteService.shared.retrieveTicketList(flight: flight, passenger: passenger)
+                let tickets = try await remote.retrieveTicketList(flight: flight, passenger: passenger)
                 self.tickets = tickets.sorted(by: { $0.moreRecent(than: $1)})
             }
         }

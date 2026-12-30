@@ -28,9 +28,10 @@
 import Foundation
 import SwiftUI
 
-class AircraftViewModel : ObservableObject {
-    @Published var registration :String
-    @Published var type :String
+@Observable
+final class AircraftViewModel {
+    var registration :String
+    var type :String
     typealias Mode = StandardEditButtons.Mode
     
     var mode : Mode

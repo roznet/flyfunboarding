@@ -29,9 +29,10 @@ import Foundation
 import SwiftUI
 import OSLog
 
-class MatchedAircraft : ObservableObject {
+@Observable
+final class MatchedAircraft {
     private var aircrafts : [Aircraft] = []
-    @Published var suggestions : [Aircraft] = []
+    var suggestions : [Aircraft] = []
    
     init(aircrafts : [Aircraft]? = nil) {
         if let aircrafts = aircrafts {
@@ -42,9 +43,9 @@ class MatchedAircraft : ObservableObject {
             self.suggestions = []
         }
     }
-    func retrieveAircrafts() {
+    func retrieveAircrafts(remote : RemoteService) {
         ErrorReporter.run {
-            let aircrafts = try await RemoteService.shared.retrieveAircraftList()
+            let aircrafts = try await remote.retrieveAircraftList()
             self.aircrafts = aircrafts
             self.suggestions = aircrafts
         }

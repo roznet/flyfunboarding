@@ -28,13 +28,11 @@
 import SwiftUI
 import OSLog
 
-extension Notification.Name {
-    static let aircraftModified = Notification.Name("aicraftModified")
-}
-
 struct AircraftEditView: View {
-    @StateObject var aircraftModel : AircraftViewModel
-    @StateObject var flightListViewModel : FlightListViewModel
+    @Environment(\.remoteService) private var remote
+    @Environment(DataChanges.self) private var changes
+    @State var aircraftModel : AircraftViewModel
+    @State var flightListViewModel : FlightListViewModel
     @Environment(\.dismiss) var dismiss
     
     @State var editIsDisabled : Bool = false
@@ -42,8 +40,8 @@ struct AircraftEditView: View {
     
     init(aircraft: Aircraft, mode : AircraftViewModel.Mode,
          flights: [Flight] = [], syncWithRemote: Bool = true) {
-        _aircraftModel = StateObject(wrappedValue: AircraftViewModel(aircraft: aircraft, mode: mode))
-        _flightListViewModel = StateObject(wrappedValue: FlightListViewModel(flights: flights, aircraft: aircraft, syncWithRemote: syncWithRemote))
+        _aircraftModel = State(initialValue: AircraftViewModel(aircraft: aircraft, mode: mode))
+        _flightListViewModel = State(initialValue: FlightListViewModel(flights: flights, aircraft: aircraft, syncWithRemote: syncWithRemote))
         
     }
     
@@ -90,7 +88,10 @@ struct AircraftEditView: View {
             Spacer()
         }.padding(.bottom)
             .onAppear {
-                self.flightListViewModel.retrieveFlights()
+                self.flightListViewModel.retrieveFlights(remote: remote)
+            }
+            .onChange(of: changes.flights) {
+                self.flightListViewModel.retrieveFlights(remote: remote)
             }
     }
     func flightEditView(flight: Flight) -> some View {
@@ -99,9 +100,11 @@ struct AircraftEditView: View {
     func cancel() {
         let aircraft = self.aircraftModel.aircraft
         ErrorReporter.run {
-            try await RemoteService.shared.deleteAircraft(aircraft: aircraft)
-            NotificationCenter.default.post(name: .aircraftModified, object: nil)
-            NotificationCenter.default.post(name: .flightModified, object: nil)
+            try await self.remote.deleteAircraft(aircraft: aircraft)
+            // the server deletes the aircraft's flights and their tickets too
+            self.changes.aircraftChanged()
+            self.changes.flightsChanged()
+            self.changes.ticketsChanged()
             dismiss()
         }
     }
@@ -110,9 +113,9 @@ struct AircraftEditView: View {
         Logger.ui.info("Save Aircraft \(self.aircraftModel.aircraft)")
         let aircraft = self.aircraftModel.aircraft
         ErrorReporter.run {
-            let a = try await RemoteService.shared.registerAircraft(aircraft: aircraft)
+            let a = try await self.remote.registerAircraft(aircraft: aircraft)
             Logger.ui.info("Save success \(a)")
-            NotificationCenter.default.post(name: .aircraftModified, object: nil)
+            self.changes.aircraftChanged()
             self.aircraftModel.aircraft = a
             self.aircraftModel.mode = .edit
         }
@@ -122,6 +125,6 @@ struct AircraftEditView: View {
 
 struct AircraftView_Previews: PreviewProvider {
     static var previews: some View {
-        AircraftEditView(aircraft: Samples.aircraft, mode: .edit, syncWithRemote: false)
+        AircraftEditView(aircraft: Samples.aircraft, mode: .edit, syncWithRemote: false).previewEnvironment()
     }
 }

@@ -82,27 +82,13 @@ protocol RemoteSessionStore : AnyObject {
     func sessionExpired()
 }
 
-/// The app's settings, as RemoteService's store
-final class SharedSettingsStore : RemoteSessionStore {
-    var currentAirline: Airline? {
-        get { Settings.shared.currentAirline }
-        set { Settings.shared.currentAirline = newValue }
-    }
-    var airlineIdentifier: String? { Settings.shared.airlineIdentifier }
-    var authorizationBearer: String? { Settings.shared.authorizationBearer }
-    var airlinePublicKey: String {
-        get { Settings.shared.airlinePublicKey }
-        set { Settings.shared.airlinePublicKey = newValue }
-    }
-    func signedIn(session: Airline.Session) { Settings.shared.signedIn(session: session) }
-    func sessionExpired() { Settings.shared.sessionExpired() }
-}
-
 /// Every call to the boarding server.
 ///
 /// Calls are `async throws`: a failure throws a `RemoteError`, which the caller shows to the
 /// user (`ErrorReporter`).
 final class RemoteService {
+    /// For tests and previews. The app makes its own, with its `AccountModel` as the store,
+    /// and puts it in the environment (`\.remoteService`).
     static let shared = RemoteService()
 
     let baseUrl : URL
@@ -113,7 +99,7 @@ final class RemoteService {
     let session : URLSession
 
     init(baseUrl : URL = Secrets.shared.flyfunApiUrl,
-         store : RemoteSessionStore = SharedSettingsStore(),
+         store : RemoteSessionStore = AccountModel(),
          session : URLSession = URLSession(configuration: .default)) {
         self.baseUrl = baseUrl
         self.store = store

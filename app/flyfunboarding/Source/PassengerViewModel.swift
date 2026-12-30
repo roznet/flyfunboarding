@@ -31,18 +31,20 @@ import UIKit
 import SwiftUI
 import OSLog
 
-class PassengerViewModel : ObservableObject {
+@Observable
+final class PassengerViewModel {
     private var passenger : Passenger
-    @Published var displayName : String
-    @Published var contactFormattedName : String = ""
-    @Published var thumbnail : Image? = nil
+    var displayName : String
+    var contactFormattedName : String = ""
+    var thumbnail : Image? = nil
     
     init(passenger : Passenger){
         self.passenger = passenger
         self.displayName = passenger.formattedName
-        self.sync()
     }
     
+    /// The contact's name and picture, read from the address book: call it when the screen
+    /// appears, as SwiftUI may create the model on each update
     func sync() {
         if let contact = self.passenger.retrieveContact() {
             
@@ -54,10 +56,10 @@ class PassengerViewModel : ObservableObject {
         }
     }
     
-    func updatePassenger() {
+    func updatePassenger(remote : RemoteService) {
         let newPassenger = self.passenger.with(newFormattedName: self.displayName)
         ErrorReporter.run {
-            self.passenger = try await RemoteService.shared.registerPassenger(passenger: newPassenger)
+            self.passenger = try await remote.registerPassenger(passenger: newPassenger)
         }
     }
 }

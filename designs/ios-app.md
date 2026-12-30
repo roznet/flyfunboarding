@@ -73,15 +73,39 @@ All in `Source/RemoteService.swift`, one `async throws` method per endpoint
 - **Session expiry** stays in RemoteService: a 401, or a 404 on the airline itself, for a
   request sent with the current token clears the token (`isSessionExpired`) and throws
   `sessionExpired`; `AccountModel` then shows the sign in screen.
-- **Injected**: `RemoteService(baseUrl:store:session:)`. `store` is a `RemoteSessionStore`
-  (`SharedSettingsStore`, i.e. `Settings.shared`, in the app); `session` is the service's own
-  `URLSession`, never `.shared` (see Packages). `RemoteService.shared` and `ErrorReporter.shared`
-  are still singletons: the screens PR moves them into the environment.
+- **Injected**: `RemoteService(baseUrl:store:session:)`. `store` is a `RemoteSessionStore`:
+  the app's `AccountModel`, which keeps the values in `Settings` (see State and environment);
+  `session` is the service's own `URLSession`, never `.shared` (see Packages).
 - **Tests**: `RemoteServiceTests` runs each call against `FakeServer`, a `URLProtocol` on an
   ephemeral session that answers by "METHOD /path" and records the request, with a
   `MemoryStore` instead of the keychain. They check method, path, Bearer header, body keys,
   decoding, and each `RemoteError`. `serverContractTests` makes the same calls on a real local
   server (opt-in, `FFB_CONTRACT`).
+
+## State and environment
+
+- **Models are `@Observable`** (Observation, iOS 17+), held by views in `@State`; no
+  `ObservableObject`, `@Published` or `@StateObject` left. `@State` runs a model's initializer
+  on every update of the view that creates it (it keeps only the first instance), so a model's
+  `init` does no work: screens start loading in `.onAppear`/`.task` (`AirlineViewModel.load`,
+  `PassengerViewModel.sync`, `MatchedAirport.start`, `FlightViewModel.suggestNearestAirport`).
+- **The environment** carries what screens share. `FlyFunBoardingApp` creates them once:
+  `AccountModel` (sign-in status, and the service's session store), `DataChanges`,
+  `ErrorReporter`, `\.remoteService` (its own `RemoteService`) and `\.airportLookup`. Views
+  read them with `@Environment`, and pass `remote` or `lookup` to the model methods that need
+  them; no view uses `RemoteService.shared`, `Settings.shared` or `AirportLookup.shared`.
+  `.previewEnvironment()` adds them to a preview. `.shared` instances remain for tests,
+  previews and the environment's defaults; `ErrorReporter.run` reports to `ErrorReporter.shared`,
+  the instance in the environment.
+- **No NotificationCenter.** Sign in, sign out, an expired session and deleting the airline
+  go through `AccountModel` (the store), whose `status` `MainView` switches on. An edit screen
+  calls `DataChanges.flightsChanged()` (and `aircraft`, `tickets`) after the server accepts a
+  change; the lists watch the counter with `.onChange` and load again. Pickers return their
+  choice in a closure (`AirportPicker(search:onPick:)`, `AircraftPicker(search:onPick:)`), and
+  `AirportField` looks up the airport's name with `.task(id: icao)`, so a swap of origin and
+  destination shows at once.
+- The airports picked are remembered for the next flight by `FlightViewModel`
+  (`Settings.notice(lastAirportIdent:)`), no longer by the field.
 
 ## Airports and time zones
 
