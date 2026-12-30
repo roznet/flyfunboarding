@@ -201,7 +201,8 @@ or empty.
   waits for the files to load. Nothing shows an unsaved flight's local times.
 - **The departure is entered with FlyFunFlight's `FlightDateTimeField`** (#24): it edits the
   instant, opens in the origin's zone (from this lookup, `.task(id:)` on the two codes) and
-  offers UTC and the destination's zone. Before 4.0 the date was entered in the phone's zone
+  offers UTC and the destination's zone. It adopts the zone only once, so `.id(originZoneId)`
+  starts it again when the origin's zone changes (an import, the swap button). Before 4.0 the date was entered in the phone's zone
   while the pass shows the origin's.
 - Nothing else opens `airports.db` or the shape file: no `FlyFunBoardingApp.db`, `worker`
   queue, `Airport.find` or `TimeZone.find` any more.
