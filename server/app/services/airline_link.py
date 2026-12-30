@@ -42,6 +42,10 @@ STALE_AFTER_S = 7 * DAY
 # FlyFun must still say "deleted" this long after the first time
 CONFIRM_AFTER_S = 20 * HOUR
 
+# One refresh at a time: the hourly loop and a sign-in (follow_merged_accounts) both run it,
+# and both write `checked` and `deleted_since`. One server process, so a process lock is enough
+_refresh_lock = asyncio.Lock()
+
 
 def apple_airline_identifier(apple_identifier: str) -> str:
     """Identifier of an airline made by Sign in with Apple. Matches PHP: sha1($identifier)."""
@@ -287,8 +291,13 @@ async def refresh(db: AsyncSession, now: float | None = None) -> int:
     deleted, and says so again CONFIRM_AFTER_S later: losing the keys can't be undone. No
     answer, or "unknown", deletes nothing. A merged account isn't a deleted one: FlyFun
     answers with the user it became, and the link follows. Returns how many airlines went.
-    Raises FlyFunUsersUnavailable.
+    Raises FlyFunUsersUnavailable. Waits for a refresh under way to end, then asks again.
     """
+    async with _refresh_lock:
+        return await _refresh(db, now)
+
+
+async def _refresh(db: AsyncSession, now: float | None) -> int:
     now = int(time.time() if now is None else now)
     links = (await db.execute(select(airline_users).where(airline_users.c.handle != ""))).all()
     await db.rollback()  # no open transaction while FlyFun answers
