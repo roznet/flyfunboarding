@@ -293,10 +293,11 @@ final class RemoteService {
             let airline : Airline = try self.decode(try await self.send(request, expiresSession: false), point: "airline/link")
             self.store.linkedToFlyFun(airlineIdentifier: airlineIdentifier)
             return airline
-        } catch RemoteError.server(status: 401) {
-            // a refused ticket is a 401 too: only forget the token once the airline refuses it
+        } catch RemoteError.server(let status) where status == 401 || status == 404 {
+            // 401 is a refused ticket or token, 404 FLYFUN_SIGNIN off or the airline gone: only
+            // forget the token once the airline itself refuses it
             if try await self.tokenWorks(airlineIdentifier: airlineIdentifier, token: token) {
-                throw FlyFunSignInError.ticketRefused
+                throw status == 401 ? FlyFunSignInError.ticketRefused : FlyFunSignInError.notAvailable
             }
             if self.store.authorizationBearer == "Bearer \(token)" {
                 self.store.sessionExpired()
@@ -304,8 +305,6 @@ final class RemoteService {
             throw FlyFunSignInError.oldTokenRefused
         } catch RemoteError.server(status: 409) {
             throw FlyFunSignInError.linkedElsewhere
-        } catch RemoteError.server(status: 404) {
-            throw FlyFunSignInError.notAvailable
         }
     }
 

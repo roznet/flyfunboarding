@@ -111,13 +111,39 @@ final class FlyFunSignInTests : XCTestCase {
 
     // MARK: - Updating from 3.1: a token for the old airline
 
+    /// Signs in, then says yes to connecting the old airline
+    func signInAndConnect() async throws -> FlyFunSignIn.Outcome {
+        let device = DeviceAirline(airlineIdentifier: "old1", token: "ffb_old")
+        let outcome = try await signIn.signIn(device: device)
+        guard case .oldAirlineToConnect(let found) = outcome else {
+            XCTFail("\(outcome)")
+            return outcome
+        }
+        return try await signIn.connectOldAirline(device: device, found: found)
+    }
+
+    /// The token proves the airline, not who signs in to FlyFun: nothing is linked unasked
+    func testOldAirlineIsNotLinkedWithoutAsking() async throws {
+        store.currentAirline = airline("old1", apple: "001234.test.1234")
+        store.token = "ffb_old"
+        try answerFlyFun("new1", token: "ffb_new")
+
+        let outcome = try await signIn.signIn(device: DeviceAirline(airlineIdentifier: "old1", token: "ffb_old"))
+
+        guard case .oldAirlineToConnect(let found) = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(found.airline.airlineIdentifier, "new1")
+        XCTAssertTrue(requests("/link").isEmpty)
+        XCTAssertEqual(store.token, "ffb_old")
+        XCTAssertEqual(store.currentAirline?.airlineIdentifier, "old1")
+    }
+
     func testOldAirlineIsLinkedWithItsToken() async throws {
         store.currentAirline = airline("old1", apple: "001234.test.1234")
         store.token = "ffb_old"
         try answerFlyFun("new1", token: "ffb_new")
         try FakeServer.answer("POST /airline/old1/link", with: airline("old1", apple: "001234.test.1234"))
 
-        let outcome = try await signIn.signIn(device: DeviceAirline(airlineIdentifier: "old1", token: "ffb_old"))
+        let outcome = try await signInAndConnect()
 
         guard case .signedIn(let signedIn) = outcome else { return XCTFail("\(outcome)") }
         XCTAssertEqual(signedIn.airlineIdentifier, "old1")
@@ -135,7 +161,7 @@ final class FlyFunSignInTests : XCTestCase {
         try answerFlyFun("new1", token: "ffb_new")
         FakeServer.answer("POST /airline/old1/link", 409, json: Data("{\"detail\": \"linked elsewhere\"}".utf8))
 
-        let outcome = try await signIn.signIn(device: DeviceAirline(airlineIdentifier: "old1", token: "ffb_old"))
+        let outcome = try await signInAndConnect()
 
         guard case .oldAirlineLinkedElsewhere(let found) = outcome else { return XCTFail("\(outcome)") }
         XCTAssertEqual(found.airline.airlineIdentifier, "new1")
@@ -154,7 +180,7 @@ final class FlyFunSignInTests : XCTestCase {
         FakeServer.answer("POST /airline/old1/link", 401, json: Data("{\"detail\": \"invalid token\"}".utf8))
         FakeServer.answer("GET /airline/old1", 401, json: Data("{\"detail\": \"invalid token\"}".utf8))
 
-        let outcome = try await signIn.signIn(device: DeviceAirline(airlineIdentifier: "old1", token: "ffb_old"))
+        let outcome = try await signInAndConnect()
 
         guard case .oldAirlineNeedsApple = outcome else { return XCTFail("\(outcome)") }
         XCTAssertEqual(requests("/airline/old1").first?.request.value(forHTTPHeaderField: "Authorization"), "Bearer ffb_old",
@@ -172,7 +198,7 @@ final class FlyFunSignInTests : XCTestCase {
         try FakeServer.answer("GET /airline/old1", with: airline("old1", apple: "001234.test.1234"))
 
         do {
-            _ = try await signIn.signIn(device: DeviceAirline(airlineIdentifier: "old1", token: "ffb_old"))
+            _ = try await signInAndConnect()
             XCTFail("did not throw")
         } catch {
             XCTAssertEqual(error as? FlyFunSignInError, .ticketRefused)
@@ -180,6 +206,34 @@ final class FlyFunSignInTests : XCTestCase {
         XCTAssertEqual(store.token, "ffb_old")
         XCTAssertFalse(store.expired)
         XCTAssertEqual(store.currentAirline?.airlineIdentifier, "old1")
+    }
+
+    func testLinkToAnAirlineThatIsGoneNeedsApple() async throws {
+        store.currentAirline = airline("old1", apple: "001234.test.1234")
+        store.token = "ffb_old"
+        try answerFlyFun("new1")
+        // FakeServer answers 404 to link and to the airline itself
+        let outcome = try await signInAndConnect()
+        guard case .oldAirlineNeedsApple = outcome else { return XCTFail("\(outcome)") }
+    }
+
+    func testLinkWithSignInOffKeepsTheSession() async throws {
+        // 404 on link, but the airline is there: FLYFUN_SIGNIN is off
+        try FakeServer.answer("GET /airline/air1", with: store.currentAirline!)
+        do {
+            try await signIn.linkCurrentAirline()
+            XCTFail("did not throw")
+        } catch {
+            XCTAssertEqual(error as? FlyFunSignInError, .notAvailable)
+        }
+        XCTAssertEqual(store.token, "ffb_test")
+        XCTAssertFalse(store.expired)
+    }
+
+    func testSignInErrorsAreReadable() {
+        XCTAssertEqual(FlyFunSignInError.forUser(URLError(.userAuthenticationRequired)) as? FlyFunSignInError, .signInRefused)
+        XCTAssertEqual(FlyFunSignInError.forUser(URLError(.notConnectedToInternet)) as? FlyFunSignInError, .unreachable)
+        XCTAssertEqual(FlyFunSignInError.forUser(FlyFunSignInError.linkedElsewhere) as? FlyFunSignInError, .linkedElsewhere)
     }
 
     func testConnectWithARefusedTicketKeepsTheSession() async throws {

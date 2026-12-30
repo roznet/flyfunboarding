@@ -98,15 +98,18 @@ ever gets 60-second tickets (`server-architecture.md`, "FlyFun sign-in").
   on until the boarding server refuses it.
 - **`FlyFunSignIn`**: ticket → `airline/flyfun`, the session not started until it decides.
   Same airline as the device's, or none on the device: started. Another one (a 3.x install):
-  with the device's old `ffb_` token, `airline/{old}/link` with a new ticket, and the old
+  with the device's old `ffb_` token, `oldAirlineToConnect`: **the user is asked** ("Connect" or
+  "Start fresh"), because the token proves the airline, not that it belongs to whoever signed in
+  (a phone handed over). "Connect" calls `airline/{old}/link` with a new ticket, and the old
   airline goes on with its old token (the server deletes the new, empty one). The old token is
-  only replaced once the link worked. No token (3.0) or a refused one: `oldAirlineNeedsApple`,
+  never dropped before the link worked. No token (3.0) or a refused one: `oldAirlineNeedsApple`,
   the screen offers Sign in with Apple (today's `airline/create`, then `linkCurrentAirline`)
   or "Start fresh". 409: `oldAirlineLinkedElsewhere`, same two choices.
-- **A 401 on `link` is ambiguous**: the server answers 401 to a bad ticket as well as to a bad
-  token. `link` doesn't expire the session on it; it asks the airline itself (`GET
-  airline/{id}` with that token) and forgets the token only if that is refused too
-  (`oldTokenRefused`), otherwise `ticketRefused` and nothing changes.
+- **A 401 or 404 on `link` is ambiguous**: 401 is a bad ticket or a bad token, 404 is
+  FLYFUN_SIGNIN off or the airline gone. `link` doesn't expire the session on it; it asks the
+  airline itself (`GET airline/{id}` with that token) and forgets the token only if that is
+  refused too (`oldTokenRefused`), otherwise `ticketRefused` or `notAvailable` and nothing
+  changes.
 - **Sign in with Apple stays one tap away** on the FlyFun step ("Sign in with Apple
   instead"): FlyFun sign-in itself can fail before weather lists this app
   (`APPLE_APP_IDS`, the callback scheme), and that must not lock anyone out.
@@ -120,7 +123,9 @@ ever gets 60-second tickets (`server-architecture.md`, "FlyFun sign-in").
   the account screen offers to connect (`linkCurrentAirline`). `Settings.flyfunLinkedAirline`
   remembers which airline is known linked on this device (`AccountModel.isLinkedToFlyFun`).
 - **The airline's session ended** (90 days, FlyFun logout-all) while FlyFun is still signed in:
-  the sign in screen gets a new ticket and signs in once, without asking.
+  the sign in screen gets a new ticket and signs in once, without asking. Only when the device
+  had an airline (`isReturning`): signing in can make a new one, and the FlyFun token outlives a
+  reinstall in the keychain, so otherwise it takes a tap on "Continue".
 - A FlyFun airline has `""` as Apple id: `AccountModel.validateCredential` doesn't ask Apple
   about it, and `Settings.signedIn` compares the airline identifier too before keeping the
   public key.
