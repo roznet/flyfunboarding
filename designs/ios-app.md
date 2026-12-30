@@ -160,6 +160,17 @@ writes one into the form. The "Start from" menu of a new flight offers:
 - Moving `FlightRedate` into FlyFunFlight for both apps is a follow-up.
 - **Tests**: `FlightImportTests` (each source, the aircraft match, the re-dating with DST).
 
+## Passengers from a people CSV (#24)
+
+Besides Contacts, the passenger list imports the people CSV that flyfun-forms exports (header
+row, `First Name` and `Last Name` required, any order, any case). **Only those two columns are
+read**: `PassengerCSV.rows(of:keepingColumns:)` skips the characters of every other column as
+it parses, so dates of birth, nationalities and document numbers never become a value that
+could be kept, sent or logged. Forms writes one row per document, so each person is read once.
+`PassengerImportView` previews who is added and who is skipped (same name ignoring case and
+spaces, against the passengers' `formattedName`); each is then sent as a passenger without a
+contact, as one typed by hand. Tests: `PassengerImportTests`.
+
 ## State and environment
 
 - **Models are `@Observable`** (Observation, iOS 17+), held by views in `@State`; no
