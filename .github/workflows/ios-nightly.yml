@@ -1,0 +1,87 @@
+name: iOS tests (nightly)
+
+# The app's unit tests on main, once a night when main has changed since the last green
+# run. ios-build.yml only compiles cloud branches; the Mac runs the tests before a merge
+# (land-pr) and a release (release-ios). This catches what slipped past both.
+#
+# Not a gate, and nothing opens an issue on a red night (the owner's choice, 2026-12-30:
+# they would pile up). Agents read the last run when reporting status or releasing.
+# The contract test needs a local server and is skipped here.
+
+on:
+  schedule:
+    # Off-round minute: GitHub delays scheduled jobs at the top of the hour most.
+    - cron: '43 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # The `changed` guard reads this workflow's own run history.
+  actions: read
+
+concurrency:
+  group: ios-nightly
+  cancel-in-progress: false
+
+jobs:
+  # Without this the macOS runner would re-test an unchanged main every night. Compared
+  # with the last *successful* run, so a red main is re-tested nightly until fixed.
+  changed:
+    name: New commits since last pass?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      should_run: ${{ steps.check.outputs.should_run }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh run list --repo "$GITHUB_REPOSITORY" \
+                   --workflow ios-nightly.yml --status success \
+                   --limit 1 --json headSha -q '.[0].headSha // ""')
+          echo "HEAD: $GITHUB_SHA, last green on: ${last:-<none>}"
+          if [ "$last" = "$GITHUB_SHA" ]; then
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "Unchanged since the last green run: skipping." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    name: Unit tests
+    needs: changed
+    if: github.event_name == 'workflow_dispatch' || needs.changed.outputs.should_run == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_26.2.app
+      - name: Stand-ins for the files that aren't in git
+        # Same as ios-build.yml: enough to compile and run the unit tests.
+        run: |
+          mkdir -p app/flyfunboarding/python/timezones
+          touch app/flyfunboarding/python/timezones/combined-shapefile.{shp,shx,dbf}
+          cp app/flyfunboarding/secrets.sample.json app/flyfunboarding/secrets.json
+      - name: Build the app and its tests
+        run: >-
+          xcodebuild build-for-testing -project app/flyfunboarding.xcodeproj -scheme flyfunboarding
+          -destination 'generic/platform=iOS Simulator' CODE_SIGNING_REQUIRED=NO
+      - name: Run the unit tests
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r in sorted(d, reverse=True) if "iOS" in r for x in d[r] if x["name"].startswith("iPhone")))')
+          echo "Simulator $device"
+          xcodebuild test-without-building -project app/flyfunboarding.xcodeproj -scheme flyfunboarding \
+            -destination "id=$device" -resultBundlePath build/tests.xcresult CODE_SIGNING_REQUIRED=NO
+      # A filter or scheme change that runs nothing still says TEST SUCCEEDED: fail on 0.
+      - name: Test counts
+        if: always()
+        run: |
+          [ -d build/tests.xcresult ] || { echo "no result bundle"; exit 1; }
+          xcrun xcresulttool get test-results summary --path build/tests.xcresult --compact | tee summary.json
+          total=$(python3 -c 'import json; print(json.load(open("summary.json"))["totalTestCount"])')
+          echo "Ran $total unit tests" >> "$GITHUB_STEP_SUMMARY"
+          [ "$total" -gt 0 ] || { echo "::error::ran 0 tests"; exit 1; }

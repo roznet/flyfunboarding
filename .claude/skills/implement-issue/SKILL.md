@@ -28,7 +28,7 @@ Detect, don't assume, and remember the answers for the brief:
 
 - **Cloud or Mac?** Cloud if `CLAUDE_CODE_REMOTE=true`, or there is no `xcodebuild`. In the
   cloud the app can't be built: get it compiled by CI (Step 4) and hand its tests to the
-  Mac checklist. The server's tests also run on CI, on the PR.
+  Mac checklist (CI compiles only, it runs no test). The server's tests also run on CI, on the PR.
 - **Cloud `gh`:** only `gh api` (REST) works; `gh issue view`, `gh pr create` and other
   porcelain are refused. The `gh` commands in this skill are given in `gh api` form.
 - **Attended or unattended?** In a background or cloud session, or if the user said they're
@@ -143,9 +143,9 @@ Commands are in `CLAUDE.md`, "Build and test".
   (`designs/ios-server-contract.md`, last section). It must show 1 passed, not 1 skipped.
 - **Boarding pass touched:** look at the page from a local server; the Wallet pass can only
   be checked on a device, so it goes in the checklist.
-- **No Xcode (cloud), app touched: get CI to compile and test it before opening the PR.**
-  `ios-build.yml` compiles the app and runs its unit tests on every push touching `app/`
-  (counts in the "Test counts" step's log). The review
+- **No Xcode (cloud), app touched: get CI to compile it before opening the PR.**
+  `ios-build.yml` compiles the app and its tests on every push to a `claude/**` branch
+  touching `app/`. It runs no test, so the unit tests stay in the Mac checklist. The review
   bot only runs on PRs, so pushing the branch first costs no review round.
   1. Re-read every Swift file you touched.
   2. Commit as in Step 5, push the branch, then wait for the `build` check with a

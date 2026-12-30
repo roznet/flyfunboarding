@@ -49,9 +49,12 @@ xcodebuild test -project app/flyfunboarding.xcodeproj -scheme flyfunboarding \
 
 Local server for the simulator and the contract test: `/devserver` (https on 8443, tmux `boarding`).
 
-CI: `server-tests.yml` runs the server's suite on PRs and `main`. `ios-build.yml` compiles the
-app and runs its unit tests on a simulator on every push touching `app/` outside
-`app/appstore/` (not the contract test). The review bot only reads code.
+CI: `server-tests.yml` runs the server's suite on PRs and `main`. `ios-build.yml` only
+compiles the app and its tests, on pushes to cloud branches (`claude/**`) touching `app/`
+outside `app/appstore/`: no test runs there. The unit tests run on the Mac before a merge and
+a release, and nightly on `main` (`ios-nightly.yml`, not the contract test), which opens no
+issue when red: check its last run when reporting status or releasing. The review bot only
+reads code.
 
 ## Things that bite
 
