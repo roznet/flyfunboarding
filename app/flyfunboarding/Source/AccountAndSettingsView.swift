@@ -49,7 +49,7 @@ struct AccountAndSettingsView: View {
                         .scaledToFit()
                         .frame(width: 150, height: 150)
                         .foregroundColor(.accentColor)
-                    Text(NSLocalizedString("Welcome to FlyFun Boarding", comment: ""))
+                    Text(String(localized: "Welcome to FlyFun Boarding"))
                         .font(.title)
                         .bold()
                         .multilineTextAlignment(.center)
@@ -99,7 +99,7 @@ struct AccountAndSettingsView: View {
                 }
                 Spacer()
                 VStack {
-                    Text(NSLocalizedString("You can sign out or delete your airline and all its data. Deleting your data can't be undone.", comment: "")).multilineTextAlignment(.center)
+                    Text(String(localized: "You can sign out or delete your airline and all its data. Deleting your data can't be undone.")).multilineTextAlignment(.center)
                     HStack {
                         Spacer()
                         Button("Delete Airline", role: .destructive) {

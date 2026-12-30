@@ -69,8 +69,7 @@ All in `Source/RemoteService.swift`, one `async throws` method per endpoint
   own failure state (sign in, ticket scan) catches the error itself. The scanner shows "Invalid
   ticket" only when `ticket/verify` refuses it (400, 403, 404, 422); otherwise it says why, and
   doesn't retry the same code until another one is scanned.
-- **Messages are English only** until the String Catalog (part 4 of #23): the
-  `Localizable.strings` hold no string today.
+- **Messages** come from the String Catalog (see Localisation), in English and French.
 - **Session expiry** stays in RemoteService: a 401, or a 404 on the airline itself, for a
   request sent with the current token clears the token (`isSessionExpired`) and throws
   `sessionExpired`; `AccountModel` then shows the sign in screen.
@@ -83,6 +82,33 @@ All in `Source/RemoteService.swift`, one `async throws` method per endpoint
   `MemoryStore` instead of the keychain. They check method, path, Bearer header, body keys,
   decoding, and each `RemoteError`. `serverContractTests` makes the same calls on a real local
   server (opt-in, `FFB_CONTRACT`).
+
+## Airports and time zones
+
+`AirportLookup` (an actor, `AirportLookup.shared`) is the one offline lookup: airports from the
+bundled `airports.db` (rzflight's `KnownAirports` for nearest and search) and time zones from
+the bundled `combined-shapefile` (rzexternal's `RZShapeFile`). Loading takes a few seconds, so
+the app starts it in `FlyFunBoardingApp.init`, and every call waits until it is done: an early
+lookup answers late, not wrong. Without the files (tests, CI stand-ins) every call answers nil
+or empty.
+
+- **Time zones are set when a flight is sent**: `FlightEditView` calls
+  `withTimeZones(flight)` before `scheduleFlight`/`amendFlight`. Changing an airport's code
+  only forgets its old time zone (`Flight.ICAO.icao` `didSet`), so a flight never goes out with
+  the time zone of the airport it had before. An airport the lookup doesn't know keeps the time
+  zone it had (none for a new one), as before.
+- Nothing else opens `airports.db` or the shape file: no `FlyFunBoardingApp.db`, `worker`
+  queue, `Airport.find` or `TimeZone.find` any more.
+
+## Localisation
+
+`app/flyfunboarding/Localizable.xcstrings` is the String Catalog, source language English, with
+French. It replaces the two `Localizable.strings`, which held no string. Code uses string
+literals in SwiftUI views (`Text("...")` is a key) and `String(localized:)` elsewhere, never
+`NSLocalizedString`. `standardNavigationBarTitle` takes a `LocalizedStringKey` so its titles are
+keys too. Xcode adds a key it finds in the code to the catalog when the project is built in the
+IDE; a key missing from the catalog shows in English. Strings with an interpolation have
+`%lld`/`%@` keys (`The server refused the request (error %lld).`).
 
 ## CI
 

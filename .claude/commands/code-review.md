@@ -41,7 +41,7 @@ Before starting the review, read:
 - `CLAUDE.md` at the repo root, "Things that bite" above all
 - `designs/INDEX.md`, then the live docs relevant to the files being changed:
   `server-architecture.md`, `ios-server-contract.md`, `deployment.md`. The migration docs
-  (`MIGRATION_DESIGN.md`, `IMPLEMENTATION_PLAN.md`, `droplet-migration-plan.md`) are history,
+  in `designs/archive/` are history,
   not intent.
 - **The plan the PR implements.** Most PRs implement a GitHub issue that holds a detailed
   plan (`Closes #N` / `Addresses #N` in the body). Read it with its comments
