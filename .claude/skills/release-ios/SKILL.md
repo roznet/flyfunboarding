@@ -152,7 +152,9 @@ counts, as a run of zero tests also passes. Run them **signed**: they use the ke
 The skipped one is the **contract test**, the only one that calls a server. Run it too, with a
 local server at the commit that production runs (`designs/ios-server-contract.md`, last
 section). It needs `flyfun_base_url_simulator` changed in `secrets.json`: do it in a worktree,
-or put the file back before archiving. It must pass, not be skipped.
+or put the file back before archiving. Queue it with `--erase`, as that section shows: without it
+the test skips itself on a simulator still signed in, and the job counts as passed. It must say
+1 passed, not 1 skipped.
 
 There are no UI tests for this app. Ask the user whether this version was tried on a real iPhone
 against production: sign in, issue a pass, add it to Wallet, scan it.
