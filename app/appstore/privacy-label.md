@@ -26,7 +26,8 @@ FlyFun Weather server counts too, not only the boarding server.
 
 **Data not linked to you / used for tracking:** none.
 
-**Privacy policy URL:** unchanged, the page that shows `privacy.md`.
+**Privacy policy URL:** `https://boarding.flyfun.aero/privacy`, the server's page of `PRIVACY.md`. Change it in
+App Store Connect at the 4.0 release: until then it has the old blog address.
 
 The privacy manifest declares the same types, as values of `NSPrivacyCollectedDataType`:
 `NSPrivacyCollectedDataTypeName`,

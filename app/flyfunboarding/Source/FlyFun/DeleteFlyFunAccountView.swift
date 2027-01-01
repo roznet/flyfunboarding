@@ -48,9 +48,9 @@ struct DeleteFlyFunAccountView : View {
     }
 
     /// What `DELETE /auth/account` really deletes (checked in flyfun-weather d397c49c,
-    /// `_on_delete_user`, and flyfun-forms 8ed97dd, `purge_orphans`). Forms keeps people, documents and flights on the user's devices
-    /// and in iCloud, never on its server, so they stay. This device only knows of a connection
-    /// made or seen here, hence "unless".
+    /// `_on_delete_user`, and flyfun-forms 8ed97dd, `purge_orphans`). Forms keeps people,
+    /// documents and flights on the user's devices and in iCloud, never on its server, so they
+    /// stay. This device only knows of a connection made or seen here, hence "unless".
     static func explanation(airlineIsConnected : Bool) -> String {
         let airline = airlineIsConnected
             ? String(localized: "Your airline is connected to it, so it goes too, with its flights, passengers and tickets: it stops working within about an hour, and is deleted within about two days.")
