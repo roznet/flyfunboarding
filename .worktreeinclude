@@ -8,5 +8,5 @@ app/flyfunboardingTests/samples/
 # Server tests: the local (dev) database settings
 server/.env
 server/.env.secrets
-# scripts/asc.py
+# asc.py (github.com/roznet/quickutils)
 /.env

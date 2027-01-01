@@ -10,7 +10,7 @@ Archive the **FlyFunBoarding** iOS app (project `app/flyfunboarding.xcodeproj`, 
 `flyfunboarding`, bundle id `net.ro-z.flyfunboarding`) and stage it on App Store Connect.
 Ported from connectstats' `/release-ios`.
 
-Helper scripts (all in `scripts/`):
+Helper scripts, in `scripts/` except `asc.py`:
 
 | Script | Does |
 |---|---|
@@ -18,7 +18,8 @@ Helper scripts (all in `scripts/`):
 | `bump_version.py` | Reads / sets the version of the **flyfunboarding target only** |
 | `asc.py` | App Store Connect API: `status`, `latest-build`, `stage` (never submits); `submit` only when the user asks for it |
 
-`asc.py` runs in the server's venv: `source server/venv/bin/activate`.
+`asc.py` is on the `PATH` (`~/.local/bin`, from the `quickutils` repo, shared by all the apps: fix
+it there). It reads this repo's `release.toml`, so run it from the checkout.
 
 ## Arguments
 
@@ -45,7 +46,7 @@ and the venv.
 
 ```bash
 python3 scripts/bump_version.py
-source server/venv/bin/activate && python3 scripts/asc.py status
+asc.py status
 ```
 
 - **The project's version isn't on App Store Connect yet** (3.1 was raised in a PR of its own,
@@ -135,18 +136,16 @@ git diff {previous}..HEAD -- app/flyfunboarding/Source | grep -E '^\+.*(print\(|
 ### 2g — Tests (blocking)
 
 ```bash
-R="$CLAUDE_JOB_DIR/tmp/release-tests.xcresult"; rm -rf "$R"
-xcodebuild test -project app/flyfunboarding.xcodeproj -scheme flyfunboarding \
-  -destination 'platform=iOS Simulator,name=iPhone 17' -resultBundlePath "$R" \
-  > "$CLAUDE_JOB_DIR/tmp/release-tests.log" 2>&1; echo rc=$?
-grep -E 'error:|failed \(' "$CLAUDE_JOB_DIR/tmp/release-tests.log" | tail -25
-xcrun xcresulttool get test-results summary --path "$R" | grep -E '(passed|failed|skipped)Tests'
+jobq xcode -project app/flyfunboarding.xcodeproj -scheme flyfunboarding \
+  -destination 'platform=iOS Simulator,name=iPhone 17' test
+jobq wait {N} --timeout 0      # with run_in_background: true
 ```
 
-Run it with `run_in_background: true`: a cold build takes a few minutes. Expect at least 7
-passed and 1 skipped (2026-12-28); a run of zero tests also says `TEST SUCCEEDED`. Run them
-**signed**: they use the keychain. Pick another simulator from
-`xcrun simctl list devices available` if that name is gone.
+Direct `xcodebuild` tests are refused on this Mac, so they go through the queue: the first
+command prints the job number `{N}`. `jobq wait` prints the test counts and failures
+(`jobq log {N} --errors` for more). A cold build takes a few minutes, and the checkout must not
+change until the job ends. Expect at least 7 passed and 1 skipped (2026-12-28): read the
+counts, as a run of zero tests also passes. Run them **signed**: they use the keychain.
 
 The skipped one is the **contract test**, the only one that calls a server. Run it too, with a
 local server at the commit that production runs (`designs/ios-server-contract.md`, last
@@ -162,7 +161,7 @@ Build numbers only have to be unique **within a marketing version**, and restart
 version (3.0 and 2.3 both shipped as build 1):
 
 ```bash
-source server/venv/bin/activate && python3 scripts/asc.py latest-build --version {X.Y}
+asc.py latest-build --version {X.Y}
 ```
 
 - **New marketing version**: normally `NEXT_BUILD=1`.
@@ -195,7 +194,7 @@ show the commits since the pinned one, and re-run the pre-flight.
 
 ## Step 4 — Clean and archive
 
-Don't run this while a test run is still building: both use the same DerivedData and fight
+Don't run this before the test job of Step 2 has ended: both use the same DerivedData and fight
 over its build database.
 
 ```bash
@@ -286,9 +285,8 @@ Ask before `git push origin main` and `git push origin {X.Y}` (add `--force` for
 Skip to the manual route in Step 9 if `asc.py` isn't set up.
 
 ```bash
-source server/venv/bin/activate
-python3 scripts/asc.py status
-python3 scripts/asc.py stage \
+asc.py status
+asc.py stage \
   --version {X.Y} --build {N} \
   --archive "$(cat "$CLAUDE_JOB_DIR/tmp/archive_path")" \
   --notes-file release-notes/ios-{X.Y}.txt
@@ -306,7 +304,7 @@ normal):
 - **Re-runnable.** Reuses / renames the editable version, overwrites What's New.
 - **Auto-release on approval** (`AFTER_APPROVAL`); pass `--release-type MANUAL` only if asked.
 - **Processing wait** 5–30 min after upload; if it times out run
-  `python3 scripts/asc.py wait-build --version X.Y --build N` — do not re-upload.
+  `asc.py wait-build --version X.Y --build N` — do not re-upload.
 - **Refuses** a version already `WAITING_FOR_REVIEW` / `IN_REVIEW`; cancelling is the user's call.
 
 Screenshots are inherited from the previous version. If screens changed visibly, say so: the
@@ -338,6 +336,6 @@ cp scripts/env.sample .env   # at the repo root; fill in ASC_KEY_ID / ASC_ISSUER
 
 The App Store Connect API key is team-wide: the values in connectstats' `.env` work here
 unchanged (leave `ASC_APP_ID` empty). The `.p8` is read from
-`~/.appstoreconnect/private_keys/AuthKey_<KEY_ID>.p8`. The packages `asc.py` needs (PyJWT,
-requests, python-dotenv) are in `server/venv`; if one is missing after the venv is rebuilt, ask
-before `pip install requests`. `.env` and `*.p8` are gitignored.
+`~/.appstoreconnect/private_keys/AuthKey_<KEY_ID>.p8`. If `asc.py` is missing:
+`cd ~/Developer/public/quickutils && syncfiles.py install --execute` (it also needs `uv`).
+`.env` and `*.p8` are gitignored.
