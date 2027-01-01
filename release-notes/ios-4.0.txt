@@ -5,3 +5,4 @@
 - Add passengers from the people file of FlyFun Forms: only their names are read.
 - Clearer messages when there is no connection or the server can't be reached.
 - Boarding passes issued by earlier versions keep working.
+- You can delete your FlyFun account from Account and Settings.
