@@ -38,6 +38,9 @@ xcodebuild test -project app/flyfunboarding.xcodeproj -scheme flyfunboarding \
   -destination 'platform=iOS Simulator,name=iPhone 17' -resultBundlePath <new path>
 ```
 
+On the owner's Mac direct `xcodebuild` builds and tests are refused: run `jobq xcode` with the same arguments, without
+the word `xcodebuild`, then `jobq wait <job>`. Elsewhere run them as written.
+
 - About 40 tests; the contract test is skipped without a local server. Run them signed: `testSessionInSettings` uses the keychain.
 - **Files that aren't in git.** `secrets.json` (only URLs, no secret), `python/airports.db`,
   `python/timezones/` and the tests' `samples/`. Without the timezones the app doesn't build;
