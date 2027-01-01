@@ -39,8 +39,7 @@ without saving them. Nothing is committed, tagged, pushed or uploaded; run `asc.
 ## Where to run it
 
 Prefer the **main checkout** (`~/Developer/public/flyfunboarding`) on `main`: the files the app
-bundles from outside git are there (`CLAUDE.md`, "Files that aren't in git"), and so are `.env`
-and the venv.
+bundles from outside git are there (`CLAUDE.md`, "Files that aren't in git"), and so is `.env`.
 
 ## Step 1 — Read current version
 
@@ -137,8 +136,11 @@ git diff {previous}..HEAD -- app/flyfunboarding/Source | grep -E '^\+.*(print\(|
 
 ```bash
 jobq xcode -project app/flyfunboarding.xcodeproj -scheme flyfunboarding \
-  -destination 'platform=iOS Simulator,name=iPhone 17' test
-jobq wait {N} --timeout 0      # with run_in_background: true
+  -destination 'platform=iOS Simulator,name=iPhone 17' test      # returns at once: job {N}
+```
+
+```bash
+jobq wait {N} --timeout 0      # its own command, with run_in_background: true
 ```
 
 Direct `xcodebuild` tests are refused on this Mac, so they go through the queue: the first
