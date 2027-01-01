@@ -199,6 +199,24 @@ final class FlightDraftTests: XCTestCase {
         XCTAssertEqual(model.importSummary, FlightDraft.Provenance.clipboard.summary)
     }
 
+    func testTheFleetReadAfterTheImportGivesTheAircraft() {
+        let fleet = [Aircraft(registration: "G-ABCD", type: "PA28", aircraft_identifier: "known"),
+                     Aircraft(registration: "G-WXYZ", type: "SR22", aircraft_identifier: "other")]
+        let model = FlightViewModel(flight: Flight.defaultFlight, mode: .create)
+        let draft = FlightDraft(origin: "EGTF", destination: "LFAT", departure: nil,
+                                registration: "GABCD", aircraftType: nil, provenance: .clipboard)
+        model.apply(draft, fleet: [])
+        model.matchAircraft(in: [fleet[1]])
+        XCTAssertTrue(model.aircraftNeedsRegistering)
+        model.matchAircraft(in: fleet)
+        XCTAssertEqual(model.aircraft.aircraft_identifier, "known")
+
+        // one picked by the user while the fleet was being read stays
+        model.aircraft = fleet[1]
+        model.matchAircraft(in: fleet)
+        XCTAssertEqual(model.aircraft.aircraft_identifier, "other")
+    }
+
     func testAMissingAirportStopsShowingOnceReplaced() {
         let model = FlightViewModel(flight: Flight.defaultFlight, mode: .edit)
         model.origin = "ZZZZ"

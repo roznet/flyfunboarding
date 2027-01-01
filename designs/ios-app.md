@@ -169,7 +169,9 @@ ever gets 60-second tickets (`server-architecture.md`, "FlyFun sign-in").
 
 As flyfun-forms' `designs/flight-import.md`: every source gives one `FlightDraft`
 (`Source/Import/FlightDraft.swift`) and `FlightViewModel.apply(_:fleet:)` is the only place that
-writes one into the form. The "Import" menu of a new flight offers:
+writes one into the form. The flight list has "Import" next to "Add", as the passenger list: the
+source is picked there and the form opens filled in (`FlightEditView(draft:)`); cancelling stays
+on the list, a clipboard without a plan shows an alert. The sources:
 
 | Source | How |
 |---|---|
@@ -180,12 +182,13 @@ writes one into the form. The "Import" menu of a new flight offers:
 
 - What a draft lacks (time, registration) keeps what the form has; gate and flight number are
   never touched. Once a draft is in, the nearest-airport guess no longer overwrites it.
-- **Aircraft**: the fleet is read at each import; registrations match ignoring case, spaces and
+- **Aircraft**: the form fills at once, then the fleet is read
+  (`FlightViewModel.matchAircraft(in:)`); registrations match ignoring case, spaces and
   dashes (`AircraftMatch`). No match gives a new `Aircraft` without identifier, registered by
   `FlightEditView.scheduleOrAmend` just before the flight, not at the import, and only
   after reading the fleet again: the server would add a second one. One without a
   registration isn't registered (the server refuses the flight, as before).
-- **An airport `AirportLookup` doesn't know** is named under the menu until the user picks
+- **An airport `AirportLookup` doesn't know** is named at the top of the form until the user picks
   another (`FlightViewModel.stillMissingAirports`).
 - Moving `FlightRedate` into FlyFunFlight for both apps is a follow-up.
 - **Tests**: `FlightImportTests` (each source, the aircraft match, the re-dating with DST).

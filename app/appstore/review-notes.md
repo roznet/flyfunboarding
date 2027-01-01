@@ -27,7 +27,7 @@ from Contacts, and create a flight between two airports (for example EGLL and LF
 the Tickets tab, tap Add, choose the flight and the passenger, and issue the boarding pass. It
 can be shared as a link, added to Apple Wallet, and scanned with the app's scanner.
 
-In a new flight, "Import", "FlyFun Weather" lists flights the account planned in FlyFun
+In the Flights tab, "Import" (next to Add), "FlyFun Weather" lists flights the account planned in FlyFun
 Weather; for a new account the list is empty, which is expected.
 
 Account deletion: Account and Settings, Delete Airline deletes all the airline's data on our

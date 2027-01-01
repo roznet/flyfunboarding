@@ -26,8 +26,10 @@
 
 
 import SwiftUI
+import UIKit
 import RZFlight
 import RZData
+import FlyFunFlight
 
 struct FlightListView: View {
     
@@ -35,6 +37,25 @@ struct FlightListView: View {
     @Environment(DataChanges.self) private var changes
     @State var flightListViewModel = FlightListViewModel(flights: [])
     @State private var navPath = NavigationPath()
+    @Environment(\.airportLookup) private var airportLookup
+    @Environment(FlyFunAccount.self) private var flyfun
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var isPickingWeatherFlight = false
+    @State private var isPickingPreviousFlight = false
+    @State private var importError : String? = nil
+    /// Checked without reading the text: the text is read only when the user picks it
+    @State private var clipboardHasText = false
+
+    /// A flight to create, from scratch or from an import
+    private struct NewFlight : Hashable {
+        let id = UUID()
+        let flight : Flight
+        let draft : FlightDraft?
+
+        static func == (lhs : NewFlight, rhs : NewFlight) -> Bool { return lhs.id == rhs.id }
+        func hash(into hasher : inout Hasher) { hasher.combine(self.id) }
+    }
+
     var body: some View {
         NavigationStack(path: $navPath) {
             List(flightListViewModel.flights) { flight in
@@ -43,16 +64,14 @@ struct FlightListView: View {
                 }
             }
             .standardNavigationDestinations()
-            .navigationDestination(for: Int.self) {
-                i in
-                if i == 0 {
-                    self.addFlightView()
-                }
+            .navigationDestination(for: NewFlight.self) { new in
+                FlightEditView(flight: new.flight, mode: .create, draft: new.draft, tickets: [], syncWithRemote: false)
             }
             .standardNavigationBarTitle("Flights")
             .toolbar {
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    Button(action: add) {
+                    self.importMenu
+                    Button(action: { self.add() }) {
                         Label("Add", systemImage: "plus.circle")
                             .labelStyle(.titleAndIcon)
                     }
@@ -62,27 +81,92 @@ struct FlightListView: View {
         .padding(.top)
         .onAppear {
             flightListViewModel.retrieveFlights(remote: remote)
+            self.clipboardHasText = UIPasteboard.general.hasStrings
+        }
+        // a plan copied in another app: hasStrings doesn't read the text, nor ask to paste
+        .onChange(of: scenePhase) {
+            if scenePhase == .active {
+                self.clipboardHasText = UIPasteboard.general.hasStrings
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in
+            self.clipboardHasText = UIPasteboard.general.hasStrings
+        }
+        .sheet(isPresented: $isPickingWeatherFlight) {
+            if let session = self.flyfun.session {
+                WeatherFlightPickerView(baseURL: self.flyfun.weatherUrl, session: session) { exchange in
+                    self.add(draft: FlightDraft(exchange))
+                }
+            }
+        }
+        .sheet(isPresented: $isPickingPreviousFlight) {
+            NavigationStack {
+                FlightPicker(flight: Binding(get: { self.flightListViewModel.guessNextFlight() },
+                                             set: { previous in self.repeatFlight(previous) })) {
+                    self.isPickingPreviousFlight = false
+                }
+            }
+        }
+        .alert("Import Failed", isPresented: Binding(get: { self.importError != nil },
+                                                     set: { if !$0 { self.importError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(verbatim: self.importError ?? "")
         }
         .onChange(of: changes.flights) {
             flightListViewModel.retrieveFlights(remote: remote)
         }
     }
     
-    func flightEditView(flight: Flight) -> some View {
-        return FlightEditView(flight:flight, mode: .edit)
+    /// Opens the form of a new flight, filled from `draft` when there is one
+    private func add(draft : FlightDraft? = nil) {
+        self.navPath.append(NewFlight(flight: self.flightListViewModel.guessNextFlight(), draft: draft))
     }
-    func add() {
-        self.navPath.append(0)
-        
+
+    /// Where a new flight can start from (#24), besides by hand. Each source gives a
+    /// `FlightDraft`, which only `FlightViewModel.apply` writes into the form.
+    private var importMenu : some View {
+        Menu {
+            Button(action: { self.isPickingWeatherFlight = true }) {
+                Label("FlyFun Weather", systemImage: "cloud.sun")
+            }
+            .disabled(!self.flyfun.isSignedIn)
+            Button(action: self.importClipboard) {
+                Label("Flight plan on the clipboard", systemImage: "doc.on.clipboard")
+            }
+            .disabled(!self.clipboardHasText)
+            Button(action: { self.isPickingPreviousFlight = true }) {
+                Label("A previous flight", systemImage: "clock.arrow.circlepath")
+            }
+            if !self.flyfun.isSignedIn {
+                Text("Sign in with FlyFun in Settings to import from Weather")
+            }
+        } label: {
+            Label("Import", systemImage: "square.and.arrow.down")
+        }
     }
-    func delete() {
-        
-    }
-    
-    func addFlightView() -> some View {
+
+    /// The clipboard is read only here, when the user asked for it
+    private func importClipboard() {
         let flight = self.flightListViewModel.guessNextFlight()
-        
-        return FlightEditView(flight: flight, mode: .create, tickets: [], syncWithRemote: false)
+        guard let text = UIPasteboard.general.string,
+              let draft = FlightDraft(flightPlan: text, keepingTimeOf: flight.scheduledDepartureDate)
+        else {
+            self.importError = String(localized: "No ICAO flight plan on the clipboard")
+            return
+        }
+        self.add(draft: draft)
+    }
+
+    /// Re-dated in the origin's zone: the one saved with the flight, else the offline lookup's
+    private func repeatFlight(_ previous : Flight) {
+        ErrorReporter.run {
+            var zone = previous.origin.timezone
+            if zone == nil {
+                zone = await self.airportLookup.timeZone(icao: previous.origin.icao)
+            }
+            self.add(draft: FlightDraft(repeating: previous, zone: zone))
+        }
     }
 }
 
