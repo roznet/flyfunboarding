@@ -102,11 +102,11 @@ One command per tool call, read each result before the next.
 ## Verify (the deploy isn't done until this passes)
 
 ```bash
-ssh brice@flyfun.aero 'cd ~/flyfunboarding/server && H="find app templates static -type f ! -name \"*.pyc\" -exec sha256sum {} + | sort -k2 | sha256sum" && sh -c "$H" && docker compose exec -T flyfunboarding-api sh -c "cd /app && $H" && git status --porcelain && docker inspect -f "{{.Created}} {{.State.Health.Status}} restarts={{.RestartCount}}" flyfunboarding-api && docker compose logs --since SINCE 2>&1 | grep -iE "traceback|error|critical" | tail -20'
+ssh brice@flyfun.aero 'cd ~/flyfunboarding/server && H="find app templates static -type f ! -name \"*.pyc\" -exec sha256sum {} + | sort -k2 | sha256sum" && sh -c "$H" && docker compose exec -T flyfunboarding-api sh -c "cd /app && $H" && sha256sum < ../PRIVACY.md && docker compose exec -T flyfunboarding-api sha256sum /app/PRIVACY.md && git status --porcelain && docker inspect -f "{{.Created}} {{.State.Health.Status}} restarts={{.RestartCount}}" flyfunboarding-api && docker compose logs --since SINCE 2>&1 | grep -iE "traceback|error|critical" | tail -20'
 for p in health api/v1/status api/v1/airline/none/ticket/list static/js/qrcode.min.js privacy; do printf '%s ' $p; curl -s -o /dev/null -w '%{http_code}\n' https://boarding.flyfun.aero/$p; done
 ```
 
-- The two hashes are **equal** (the code in the container is the commit pulled), nothing after them
+- Two pairs of hashes, each pair **equal** (the code, then `PRIVACY.md`, in the container are the commit pulled), nothing after them
   from `git status`, created after `SINCE`, `healthy`, `restarts=0`, no log lines.
 - `200 200 401 200 200`. The 401 matters: airline routes must refuse a call without a token. A
   `chroma-trace-id` header or a 502 means Caddy (`deployment.md`, gotcha 1).

@@ -3,6 +3,8 @@ The privacy policy at /privacy, rendered from the repo's PRIVACY.md (as flyfun-f
 
 The App Store links here, so it needs no sign-in. PRIVACY.md is the only source: it is at the
 repo root in a checkout, and next to app/ in the image (Dockerfile).
+
+The file is trusted: it is rendered without sanitising, so never pass text from users through here.
 """
 import re
 from functools import lru_cache
