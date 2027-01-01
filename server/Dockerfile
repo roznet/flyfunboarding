@@ -17,6 +17,8 @@ RUN pip install --no-cache-dir --require-hashes -r requirements.lock && \
 COPY app/ ./app/
 COPY static/ ./static/
 COPY templates/ ./templates/
+# From the repo root, outside this folder: docker-compose.yml names it `repo`
+COPY --from=repo PRIVACY.md ./
 
 # The container's file system is read-only (docker-compose.yml): no .pyc to write
 ENV PYTHONDONTWRITEBYTECODE=1 \

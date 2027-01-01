@@ -110,8 +110,8 @@ Detect, don't assume, and remember the answers for the brief:
   same data; check all three. A denser QR code may stop scanning (`deployment.md`, gotcha 8).
 - **App text:** new strings go in `en.lproj` and `fr.lproj`; page text goes through
   `server/app/core/localization.py`, disclaimers in the four `disclaimer_*.html`.
-- **Data leaving the device:** if the app sends something new, update
-  `app/appstore/privacy.md` and note the App Store privacy label in the brief.
+- **Data leaving the device, or stored by the server:** if something is new, update `PRIVACY.md` (public at
+  `/privacy`) and `app/appstore/privacy.md`, and note the App Store privacy label in the brief.
 - **Tests** next to the change (`server/tests/`, `app/flyfunboardingTests/`). Test data is
   invented: no real names, Apple ids or tickets.
 - **New files:** the app and test folders are synchronized, so a file placed in

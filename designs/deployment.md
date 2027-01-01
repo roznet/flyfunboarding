@@ -33,6 +33,7 @@ Infrastructure setup for the Python/FastAPI server on DigitalOcean, including Do
 
 One stage, Python 3.13-slim, as flyfun-forms:
 - Installs `server/requirements.lock` with `--require-hashes`, then `pip check`. The lock pins every runtime dependency with its PyPI hashes, so the image gets what CI tested. After changing `[project].dependencies` in `pyproject.toml`, run `server/scripts/lock.sh` (needs `uv`); CI fails if the lock no longer satisfies `pyproject.toml`. The project itself is not installed: uvicorn imports `app/` from `/app`.
+- `PRIVACY.md` comes from the repo root through a second build context, `repo` (`additional_contexts` in the compose file), so build with `docker compose build`: a plain `docker build server/` fails.
 - Runs as `appuser`, **UID 1000**: the host's `keys/` belongs to it (the old image's `useradd` gave the same UID). Changing the UID makes `keys/` unwritable and new airlines fail.
 - No curl: the health check is a Python one-liner.
 
@@ -313,4 +314,4 @@ docker logs -f caddy
 
 Caddy's log for boarding is rolled daily and kept 90 days, with identifiers masked (its configuration isn't in this repo). The privacy policy says so (`PRIVACY.md`, `app/appstore/privacy.md`): change them together.
 
-The 4.0 policy also says that requests are counted per address and per airline: publish it only once the server that does it is deployed.
+`PRIVACY.md` is public at `https://boarding.flyfun.aero/privacy` (`app/routers/privacy.py`), which is where the App Store link leads. It is baked into the image, so the policy and the server that does what it says go live in the same deploy. `app/appstore/privacy.md` is the App Store's copy of the text: change both.

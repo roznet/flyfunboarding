@@ -176,8 +176,8 @@ Apply all of the following in the single pass:
 **Privacy**
 - Real people's data in fixtures, samples, docs or screenshots (passenger names, Apple ids,
   tickets) → **Critical**: the repo is public.
-- New data collected or leaving the device must be in `app/appstore/privacy.md` and noted for
-  the App Store privacy label. Missing → **Important**.
+- New data collected or leaving the device must be in `PRIVACY.md` (public at `/privacy`) and
+  `app/appstore/privacy.md`, and noted for the App Store privacy label. Missing → **Important**.
 - Deleting an airline still deletes everything that belongs to it, new tables included.
 
 ---
