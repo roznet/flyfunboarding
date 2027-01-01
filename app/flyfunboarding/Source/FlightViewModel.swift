@@ -151,6 +151,14 @@ final class FlightViewModel {
         self.missingAirports = []
     }
 
+    /// Replaces an aircraft still without identifier by the fleet's with the same registration.
+    /// One the user picked in the meantime has an identifier and stays.
+    func matchAircraft(in fleet : [Aircraft]) {
+        guard self.aircraftNeedsRegistering,
+              let known = AircraftMatch.match(self.aircraft.registration, in: fleet) else { return }
+        self.aircraft = known
+    }
+
     /// The missing airports the user hasn't replaced yet
     var stillMissingAirports : [String] {
         return self.missingAirports.filter { $0 == self.origin || $0 == self.destination }
