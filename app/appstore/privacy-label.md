@@ -1,7 +1,7 @@
 # App Store privacy label (App Privacy in App Store Connect), from 4.0
 
 The answers to give in App Store Connect, and why. They must agree with `privacy.md` and with
-the privacy manifest (`PrivacyInfo.xcprivacy`, PR #19). Apple counts as collected anything the
+the privacy manifest (`app/flyfunboarding/PrivacyInfo.xcprivacy`). Apple counts as collected anything the
 app sends off the device that we keep, on any of our servers: the FlyFun account on the
 FlyFun Weather server counts too, not only the boarding server.
 
@@ -28,7 +28,7 @@ FlyFun Weather server counts too, not only the boarding server.
 
 **Privacy policy URL:** unchanged, the page that shows `privacy.md`.
 
-The privacy manifest must declare the same types, as values of `NSPrivacyCollectedDataType`:
+The privacy manifest declares the same types, as values of `NSPrivacyCollectedDataType`:
 `NSPrivacyCollectedDataTypeName`,
-`NSPrivacyCollectedDataTypeEmailAddress` (to add to PR #19's list), `NSPrivacyCollectedDataTypeUserID`,
+`NSPrivacyCollectedDataTypeEmailAddress`, `NSPrivacyCollectedDataTypeUserID`,
 `NSPrivacyCollectedDataTypeOtherUserContent`, each linked, not tracking, App Functionality.

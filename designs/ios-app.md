@@ -23,6 +23,9 @@ Notes for agents working in `app/`. The 4.0 rewrite (issue #23) lands in several
 - Resources in subfolders are expected to be copied flat into the bundle, as with groups
   before: the code finds `airports.db`, `combined-shapefile.*` and `secrets.json` at the bundle
   root. *Not yet checked on a built app (PR #29's Mac checklist).*
+- **`PrivacyInfo.xcprivacy`** (the privacy manifest) ships because it is in the app folder. It
+  declares what `app/appstore/privacy-label.md` answers, and the required-reason APIs of the
+  app and of its packages, none of which has a manifest of its own.
 - **Gitignored files the build creates.** The run-script phases create `secrets.json` (from
   `secrets.sample.json`) and an empty `airports.db` when missing. A synchronized folder lists
   its files when the build starts, so in a fresh checkout they are only copied from the
