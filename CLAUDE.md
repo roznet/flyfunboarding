@@ -78,36 +78,23 @@ issue when red: when reporting status or releasing, check that its last run is g
   file instead: the server runs and `/health` is fine, but passes lose the airport names.
 - **Secrets**: never in `environment:` of the compose file, never printed.
 - **Never commit real user data**: passenger names, Apple ids, tickets. Fixtures are invented.
-- **Synchronized folders** (`app/flyfunboarding/`, `app/flyfunboardingTests/`): every file in them is
-  compiled or copied into its target, so a new file needs no `project.pbxproj` edit, and a stray
-  file is built too. Files that must stay out are listed in the folder's exception set
-  (`Info.plist`, the entitlements, `python/` tooling and inputs, `secrets.sample.json`). A
-  gitignored file the build phases create (`secrets.json`, `airports.db`) is only picked up
-  from the next build of a fresh checkout: `/release-ios` checks the archived app for it.
+- **Synchronized folders** (`app/flyfunboarding/`, `app/flyfunboardingTests/`): every file in them is built into its
+  target, stray ones too, and a new file needs no `project.pbxproj` edit. Files that must stay out are listed in the
+  folder's exception set (`designs/ios-app.md`).
 
 ## Development cycle
 
-GitHub issues are plans for agents. One feature goes:
+GitHub issues are the user's plans for agents.
 
-1. The user writes an issue with a detailed plan.
-2. `/implement-issue <n>`: an agent implements it in a worktree, tests, updates the design docs,
-   and opens a PR whose body is an owner's brief. It stops there.
-3. The review bot (`claude-code-review.yml`, running `.claude/commands/code-review.md`) reviews
-   every push and posts one `## Code Review` comment.
-4. `/process-review [pr]`: triage the review, push fixes only for real blockers, max 2 rounds.
-5. `/land-pr <pr>`: the user has decided it lands. Verifies locally, merges with rebase, and
-   finishes the remaining findings directly on `main`.
-6. `/deploy` for the server and `/release-ios` for the app, each when there is something to
-   ship. If both change, the server ships first.
+`/implement-issue <n>` (stops at the PR) → the review bot reviews every push → `/process-review` (fixes blockers only, max
+2 rounds) → `/land-pr <pr>`, once the user has decided it lands → `/deploy` (server) and `/release-ios` (app) when there is
+something to ship. If both change, the server ships first.
 
-**Stage labels** (`to-plan` / `to-start` / `implementing` on issues, `working` / `to-review` /
-`to-land` on PRs, flags `mac` / `question` / `blocked`) are kept by an Action and set by the skills
-through `python3 scripts/stage_labels.py`, never by hand (`designs/stage-labels.md`). Exit 3 (cloud):
-apply the printed `labels` list with the GitHub tools. `/brief-check <pr>` is a second opinion on
-a brief, for sign-in, access between airlines or the contract with old app versions.
-
-Design docs are updated in the same PR (`/sync-designs <doc path>`, scoped). These skills were
-ported from connectstats and connectstats_server: when a PR shows a gap, fix the skill here.
+- `/brief-check <pr>` is a second opinion on a brief, for sign-in, access between airlines or the contract with old app
+  versions.
+- **Stage labels** are set by an Action and by the skills through `python3 scripts/stage_labels.py`, never by hand
+  (`designs/stage-labels.md`). Exit 3 (cloud): apply the printed `labels` list with the GitHub tools.
+- Design docs are updated in the same PR (`/sync-designs <doc path>`). When a PR shows a gap in a skill, fix the skill.
 
 ## Git
 
