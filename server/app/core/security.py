@@ -7,7 +7,7 @@ out and what it writes in its log to the minimum:
 
 - every response: no Referer sent on from our pages (the address holds the ticket id), no
   MIME sniffing, and no caching except for /static;
-- the public pages (/pages): a strict Content-Security-Policy, with a nonce for the one inline
+- the public pages (/pages, /privacy): a strict Content-Security-Policy, with a nonce for the one inline
   style block (the airline's colors). There is no inline script: the page's scripts are files
   under /static/js;
 - unhandled errors: logged with the exception type, the route and the code lines, never the
@@ -25,6 +25,7 @@ from starlette.responses import JSONResponse
 logger = logging.getLogger(__name__)
 
 PAGES_PREFIX = "/pages"
+PRIVACY_PATH = "/privacy"
 STATIC_PREFIX = "/static"
 
 
@@ -49,7 +50,7 @@ OTHER_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-a
 
 
 class SecurityHeadersMiddleware:
-    """Adds the security headers above. For /pages, puts the nonce in request.state.csp_nonce."""
+    """Adds the security headers above. For the pages, puts the nonce in request.state.csp_nonce."""
 
     def __init__(self, app):
         self.app = app
@@ -59,7 +60,7 @@ class SecurityHeadersMiddleware:
             return await self.app(scope, receive, send)
 
         path = scope.get("path", "")
-        is_page = path == PAGES_PREFIX or path.startswith(PAGES_PREFIX + "/")
+        is_page = path in (PAGES_PREFIX, PRIVACY_PATH) or path.startswith(PAGES_PREFIX + "/")
         is_static = path.startswith(STATIC_PREFIX + "/")
 
         headers = {

@@ -29,6 +29,7 @@ PUBLIC_ROUTES = {
     ("GET", "/api/v1/boardingpass/{ticket_identifier}/debug"),
     ("GET", "/pages/yourBoardingPass"),
     ("GET", "/pages/yourBoardingPass/{ticket_identifier}"),
+    ("GET", "/privacy"),
 }
 
 AIRLINE_PREFIX = "/api/v1/airline/{airline_identifier}"

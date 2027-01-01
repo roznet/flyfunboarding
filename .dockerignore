@@ -1,5 +1,5 @@
-# Nothing is built from the repo root today (the image builds from server/), but keep
-# secrets out of any context rooted here. The repo is public.
+# The image builds from server/ and takes only PRIVACY.md from here (docker-compose.yml,
+# additional_contexts). Keep secrets out of any context rooted here. The repo is public.
 **/.env
 **/.env.*
 !**/.env.sample

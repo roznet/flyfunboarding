@@ -161,6 +161,7 @@ All API routes use `settings.api_prefix` (default `/api/v1`):
 | POST | `ticket/verify` | Airline | Verify ticket signature |
 | GET | `boardingpass/{ticket_id}` | Public | Download PKPass file |
 | GET | `/pages/yourBoardingPass/{ticket_id}` | Public | Boarding pass HTML page |
+| GET | `/privacy` | Public | The privacy policy: the repo's `PRIVACY.md` as a page |
 
 ## Services (`app/services/`)
 
@@ -180,7 +181,7 @@ Airport lookups by ident in `app/data/airports.db`: name, city, country, locatio
 
 ### Security (`core/security.py`)
 The rule: boarding runs next to FlyFun apps holding passport data, and a break-in here must not help anyone into them (`CLAUDE.md`, "Things that bite"). Middleware order in `main.py`, outermost first: `SecurityHeadersMiddleware` → `RedactedErrorMiddleware` → `BodySizeLimitMiddleware` → routes.
-- **Headers**: every response has `Referrer-Policy: no-referrer` (a page's address holds the ticket id), `nosniff`, and `Cache-Control: no-store` except `/static`. `/pages` gets a strict CSP (`default-src 'none'`, scripts only from `/static`, `form-action`/`frame-ancestors`/`base-uri 'none'`, `img-src 'self' data:` for the QR code image) with a per-request nonce in `request.state.csp_nonce` for the page's one inline `<style>`, which holds the airline's colors as CSS variables. Everything else gets `default-src 'none'; frame-ancestors 'none'`.
+- **Headers**: every response has `Referrer-Policy: no-referrer` (a page's address holds the ticket id), `nosniff`, and `Cache-Control: no-store` except `/static`. `/pages` and `/privacy` get a strict CSP (`default-src 'none'`, scripts only from `/static`, `form-action`/`frame-ancestors`/`base-uri 'none'`, `img-src 'self' data:` for the QR code image) with a per-request nonce in `request.state.csp_nonce` for the page's one inline `<style>`, which holds the airline's colors as CSS variables. Everything else gets `default-src 'none'; frame-ancestors 'none'`.
 - **No inline script**: the page's script is `static/js/boarding_pass.js`; the QR data is a `<script type="application/json">` block (not run, `tojson` escapes `<`). Colors are checked again when the page is built (`check_color`, default if invalid), since rows saved before the API checked colors may hold anything.
 - **Logs**: unhandled errors are logged as type + route without identifiers + code lines, never the message (it often quotes the value). Starlette would log the message and re-raise to uvicorn; `RedactedErrorMiddleware` sits inside it and doesn't re-raise. uvicorn's access log goes through `AccessLogRedactFilter`: identifiers (16+ hex/dash characters) and query strings become `…`. The engine has `hide_parameters=True`, so SQL errors don't quote names or tokens.
 - **No cookies**, set or read. `tests/test_security_headers.py` checks the code for cookie use.

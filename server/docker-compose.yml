@@ -8,6 +8,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      additional_contexts:
+        repo: ..   # only PRIVACY.md is copied from it
     container_name: flyfunboarding-api
     restart: unless-stopped
     # Secrets (DB_PASSWORD, SECRET, CERTIFICATE_PASSWORD) go in verbatim from .env.secrets

@@ -150,6 +150,10 @@ app.include_router(
     pages.router, prefix="/pages", tags=["pages"], dependencies=LIMITED + PUBLIC_PASS
 )
 
+# The privacy policy, linked from the App Store
+from app.routers import privacy
+app.include_router(privacy.router, tags=["pages"], dependencies=LIMITED)
+
 # Static files (images, CSS, JS)
 # Resolve the "static" directory relative to this file so it works regardless
 # of current working directory (pytest discovery, uvicorn from project root, etc).

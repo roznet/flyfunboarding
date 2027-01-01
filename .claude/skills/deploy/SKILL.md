@@ -13,8 +13,8 @@ Production: `brice@flyfun.aero`, checkout `~/flyfunboarding` on `main`, one cont
 shared with the other sites on that droplet and are **not** part of this deploy: never
 restart them from here.
 
-What this deploys is **`server/` and `images/` from `origin/main`**, never the local tree.
-`server/app`, `static/` and `templates/` are baked into the image;
+What this deploys is **`server/`, `images/` and `PRIVACY.md` from `origin/main`**, never the local tree.
+`server/app`, `static/`, `templates/` and `PRIVACY.md` (the page `/privacy`) are baked into the image;
 `images/`, `certs/` and `keys/` are mounted, so a `git pull` alone changes `images/` live.
 `server/.env` and `.env.secrets` are not in this repo (sops config repo): a change there is a
 separate step, named in the report.
@@ -26,16 +26,16 @@ Each Bash call is a fresh zsh: carry `SERVER_SHA`, `TARGET_SHA` and `SINCE` as l
 ```bash
 git fetch -q origin && git rev-parse origin/main          # TARGET_SHA
 ssh brice@flyfun.aero 'cd ~/flyfunboarding && git rev-parse HEAD && git status -sb && df -h / | tail -1 && docker ps --filter name=flyfunboarding-api --format "{{.Status}}" && openssl x509 -in certs/certificate.pem -noout -enddate && sed -n "s/^\([A-Z_]*\)=.*/\1/p" server/.env server/.env.secrets | sort'
-git log --oneline SERVER_SHA..TARGET_SHA -- server images
-git diff --stat SERVER_SHA..TARGET_SHA -- server images
+git log --oneline SERVER_SHA..TARGET_SHA -- server images PRIVACY.md
+git diff --stat SERVER_SHA..TARGET_SHA -- server images PRIVACY.md
 ```
 
 The last command on the server prints the **names** of the settings. Never print values.
 
 Then read the range yourself, other sessions' commits included
-(`git log -p SERVER_SHA..TARGET_SHA -- server images`), and the release notes in the PRs it lands.
+(`git log -p SERVER_SHA..TARGET_SHA -- server images PRIVACY.md`), and the release notes in the PRs it lands.
 
-- **Nothing in `server/` or `images/`**, or only tests and docs → say there is nothing to
+- **Nothing in `server/`, `images/` or `PRIVACY.md`**, or only tests and docs → say there is nothing to
   deploy and stop.
 - **Server checkout** not on `main`, dirty, or at a commit that isn't an ancestor of
   `TARGET_SHA` (`git merge-base --is-ancestor`) → someone changed production by hand or
@@ -58,7 +58,7 @@ Then read the range yourself, other sessions' commits included
 
 Test **the tree that deploys**. Enough: `Server tests` green on exactly `TARGET_SHA`
 (`gh run list --commit TARGET_SHA`), or on the last commit of the range that touches
-`server/` or `images/`. Otherwise, in a detached worktree at `TARGET_SHA` with `server/.env` and
+`server/`, `images/` or `PRIVACY.md`. Otherwise, in a detached worktree at `TARGET_SHA` with `server/.env` and
 `.env.secrets` copied in, run the suite (`CLAUDE.md`, "Build and test"), then remove the worktree.
 
 Any failure **stops the deploy**. New behaviour without a test → say so in the report.
@@ -103,12 +103,12 @@ One command per tool call, read each result before the next.
 
 ```bash
 ssh brice@flyfun.aero 'cd ~/flyfunboarding/server && H="find app templates static -type f ! -name \"*.pyc\" -exec sha256sum {} + | sort -k2 | sha256sum" && sh -c "$H" && docker compose exec -T flyfunboarding-api sh -c "cd /app && $H" && git status --porcelain && docker inspect -f "{{.Created}} {{.State.Health.Status}} restarts={{.RestartCount}}" flyfunboarding-api && docker compose logs --since SINCE 2>&1 | grep -iE "traceback|error|critical" | tail -20'
-for p in health api/v1/status api/v1/airline/none/ticket/list static/js/qrcode.min.js; do printf '%s ' $p; curl -s -o /dev/null -w '%{http_code}\n' https://boarding.flyfun.aero/$p; done
+for p in health api/v1/status api/v1/airline/none/ticket/list static/js/qrcode.min.js privacy; do printf '%s ' $p; curl -s -o /dev/null -w '%{http_code}\n' https://boarding.flyfun.aero/$p; done
 ```
 
 - The two hashes are **equal** (the code in the container is the commit pulled), nothing after them
   from `git status`, created after `SINCE`, `healthy`, `restarts=0`, no log lines.
-- `200 200 401 200`. The 401 matters: airline routes must refuse a call without a token. A
+- `200 200 401 200 200`. The 401 matters: airline routes must refuse a call without a token. A
   `chroma-trace-id` header or a 502 means Caddy (`deployment.md`, gotcha 1).
 - Exercise what this range changed, once, read-only where possible. Anything that needs a
   signed-in airline, or a Wallet pass, is for the user: say exactly what to try on the iPhone.
