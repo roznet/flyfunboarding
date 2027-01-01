@@ -16,7 +16,7 @@ Start with `designs/INDEX.md`. The live docs are `server-architecture.md`, `ios-
 | `server/app/`, `server/tests/` | The API and its tests |
 | `images/` | Wallet pass images, mounted by the server's container (not baked in the image) |
 | `release-notes/` | App Store "What's New", one `ios-X.Y.txt` per version |
-| `scripts/` | Release tooling (`asc.py`, `bump_version.py`, `check_app_resources.py`), `stage_labels.py` |
+| `scripts/` | Release tooling (`bump_version.py`, `check_app_resources.py`), `stage_labels.py`. `asc.py` is in the `quickutils` repo, configured by `release.toml` |
 
 ## Build and test
 
