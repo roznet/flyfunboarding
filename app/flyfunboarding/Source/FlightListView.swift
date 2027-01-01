@@ -42,6 +42,9 @@ struct FlightListView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var isPickingWeatherFlight = false
     @State private var isPickingPreviousFlight = false
+    /// What a picker sheet gave: used once the sheet is gone, as a push while it closes can be lost
+    @State private var pickedDraft : FlightDraft? = nil
+    @State private var pickedFlight : Flight? = nil
     @State private var importError : String? = nil
     /// Checked without reading the text: the text is read only when the user picks it
     @State private var clipboardHasText = false
@@ -92,17 +95,27 @@ struct FlightListView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in
             self.clipboardHasText = UIPasteboard.general.hasStrings
         }
-        .sheet(isPresented: $isPickingWeatherFlight) {
+        .sheet(isPresented: $isPickingWeatherFlight, onDismiss: {
+            if let draft = self.pickedDraft {
+                self.pickedDraft = nil
+                self.add(draft: draft)
+            }
+        }) {
             if let session = self.flyfun.session {
                 WeatherFlightPickerView(baseURL: self.flyfun.weatherUrl, session: session) { exchange in
-                    self.add(draft: FlightDraft(exchange))
+                    self.pickedDraft = FlightDraft(exchange)
                 }
             }
         }
-        .sheet(isPresented: $isPickingPreviousFlight) {
+        .sheet(isPresented: $isPickingPreviousFlight, onDismiss: {
+            if let previous = self.pickedFlight {
+                self.pickedFlight = nil
+                self.repeatFlight(previous)
+            }
+        }) {
             NavigationStack {
                 FlightPicker(flight: Binding(get: { self.flightListViewModel.guessNextFlight() },
-                                             set: { previous in self.repeatFlight(previous) })) {
+                                             set: { previous in self.pickedFlight = previous })) {
                     self.isPickingPreviousFlight = false
                 }
             }
@@ -119,8 +132,8 @@ struct FlightListView: View {
     }
     
     /// Opens the form of a new flight, filled from `draft` when there is one
-    private func add(draft : FlightDraft? = nil) {
-        self.navPath.append(NewFlight(flight: self.flightListViewModel.guessNextFlight(), draft: draft))
+    private func add(_ flight : Flight? = nil, draft : FlightDraft? = nil) {
+        self.navPath.append(NewFlight(flight: flight ?? self.flightListViewModel.guessNextFlight(), draft: draft))
     }
 
     /// Where a new flight can start from (#24), besides by hand. Each source gives a
@@ -155,7 +168,7 @@ struct FlightListView: View {
             self.importError = String(localized: "No ICAO flight plan on the clipboard")
             return
         }
-        self.add(draft: draft)
+        self.add(flight, draft: draft)
     }
 
     /// Re-dated in the origin's zone: the one saved with the flight, else the offline lookup's
