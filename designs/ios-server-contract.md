@@ -315,6 +315,16 @@ Verification via `POST ticket/verify` checks both the hash (using shared SECRET)
 
 1. Point `flyfun_base_url_simulator` in `secrets.json` to the local server, e.g. `https://localhost.ro-z.me:8443`.
 2. In `server/`: `uvicorn app.main:app --port 8443 --ssl-certfile ... --ssl-keyfile ...`
-3. `TEST_RUNNER_FFB_CONTRACT=1 xcodebuild test -project flyfunboarding.xcodeproj -scheme flyfunboarding -destination 'platform=iOS Simulator,name=...'`
+3. From the root of the checkout, on the owner's Mac:
+
+   ```bash
+   TEST_RUNNER_FFB_CONTRACT=1 jobq xcode --erase -project app/flyfunboarding.xcodeproj -scheme flyfunboarding \
+     -destination 'platform=iOS Simulator,name=iPhone 17' \
+     -only-testing:flyfunboardingTests/serverContractTests test
+   ```
+
+   Then `jobq wait <job>`. Elsewhere: `xcodebuild` with the same arguments, without `--erase`, on a simulator where the app isn't signed in.
+
+It must say **1 passed**. The test skips itself when the app is signed in on the simulator, so as not to replace that account, and a run where everything is skipped still counts as passed. `--erase` empties the job's simulator first: uninstalling the app isn't enough, as the sign-in stays in the keychain.
 
 It creates an airline with the legacy sign-in and deletes it at the end, so `LEGACY_AUTH_UNTIL` must be empty or in the future on that server. For the two FlyFun calls it sends a made-up ticket and checks the refusal: a real one needs weather.
